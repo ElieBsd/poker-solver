@@ -7,8 +7,8 @@ Dernière mise à jour : 2026-11-30 (fin de la tâche 5). Jalon en cours : 1.1 �
 | 1 | Dépôt, CI, cartes et classes de mains | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 2 | Table d'équités préflop | Faite, relecture indépendante : approuvée (table entière recalculée en Python, écart max 3e-8), remarques mineures seulement |
 | 3 | Solveur tapis/passe heads-up | Faite, relecture indépendante : approuvée après correction (arrêt à 1e-7 bb) |
-| 4 | Moteur de règles | Faite, en attente de relecture indépendante |
-| 5 | Notation de saisie | Faite, en attente de relecture indépendante |
+| 4 | Moteur de règles | Faite, relecture indépendante : approuvée, remarques mineures (trois corrigées à la tâche 5) |
+| 5 | Notation de saisie | Faite, relecture indépendante : approuvée, corrections de relecture faites |
 | 6 | Voir le plan | à faire |
 | 7 | Voir le plan | à faire |
 | 8 | Voir le plan | à faire |
@@ -69,17 +69,19 @@ Mesures (2026-11-30, MacBook Apple M2, release, q = 0,5, arrêt à 1e-7 bb, plaf
 
 Les temps de 12 et 15 bb sont bruités (passage unique). Le plafond n'est jamais atteint pour S ≤ 120 ; au-delà, le nombre d'itérations n'est pas monotone (110 : 39 400 ; 135 : plafond ; 150 : 31 000 ; 175 : 42 100 ; 400 : 48 600), et l'exploitabilité reste ≤ 1e-6 partout. À S = 2, la part de tapis vaut 89,47 % (spec : 89,47 %).
 
-## Tâche 4 : faite (relecture indépendante à venir)
+## Tâche 4 : faite
 
 `engine::rules::HandState` (sans feature). Vérifié le 2026-11-30 (MacBook Apple M2) :
 - `cargo test -p engine rules` : 19 tests verts, dont les 13 du plan (main A de la spec § 5.7 : pots 1 000 / 1 700 / 1 700, tapis finaux 8 200 / 4 050 / 8 100), 5 tests de cas limites (tapis ou relance qui ne fait que payer, tapis incomplet, abattage à 2 dans une main à 3, jeton impair, serde) et la propriété `chips_are_conserved` (256 cas ; passée aussi à 50 000 cas en local avec `PROPTEST_CASES=50000`). La propriété vérifie aussi que les pots couvrent le pot hors enchères et que des tapis finaux calculés somment au total de départ.
 - `cargo test --workspace` : 34 tests verts, 1 ignoré (`timing`). clippy `--all-targets -D warnings` et `fmt --check` propres. `cargo build -p engine --no-default-features` compile, `cargo test -p engine --no-default-features rules` passe.
+- Relecture indépendante : approuvée, remarques mineures seulement ; trois corrigées à la tâche 5 (`ClippedToAllIn` véridique, dérivés serde/`PartialEq` de `HandState`, formulation « WebAssembly » au futur).
 
-## Tâche 5 : faite (relecture indépendante à venir)
+## Tâche 5 : faite
 
 `engine::notation::parse_line` (sans feature). Vérifié le 2026-11-30 (MacBook Apple M2) :
-- `cargo test -p engine notation` : 40 tests verts : les 3 tests de référence et les 26 tests de détail du brief, 10 tests complémentaires (messages au format U+202F, fold gratuit, action après la fin, résultat sans board après un tapis, jetons inachevés non enregistrables, couleurs supposées impossibles, montants et contexte invalides, sérialisation) et la propriété `canonical_is_stable` (256 cas ; passée aussi avec `PROPTEST_CASES=50000` en release) : une suite aléatoire d'actions légales rendue en forme canonique se relit sans diagnostic, à l'identique, et redonne le même enregistrement.
+- `cargo test -p engine notation` : 43 tests verts : les 3 tests de référence et les 26 tests de détail du brief, 13 tests complémentaires (dont ceux de la ronde de correction : séparateurs dans les jetons, résultat refusé quand le héros est couché, définition de `truncated`) (entre autres : messages au format U+202F, fold gratuit, action après la fin, résultat sans board après un tapis, jetons inachevés non enregistrables, couleurs supposées impossibles, montants et contexte invalides, sérialisation) et la propriété `canonical_is_stable` (256 cas ; passée aussi avec `PROPTEST_CASES=50000` en release) : une suite aléatoire d'actions légales rendue en forme canonique se relit sans diagnostic, à l'identique, et redonne le même enregistrement.
 - Reliquats de la tâche 4 corrigés dans `rules.rs` : `ClippedToAllIn` ne ment plus quand un montant trop grand devient un simple call (test `raise_that_becomes_a_call_reports_a_true_amount`) ; `HandState` dérive `Serialize, Deserialize, PartialEq, Eq` (test `hand_state_serde_round_trip`) ; commentaire « compilé aussi en WebAssembly » reformulé en intention. `cargo test -p engine rules` : 21 tests verts.
-- `cargo test --workspace` : 76 tests verts, 1 ignoré (`timing`). `cargo test -p engine --no-default-features` : 69 verts. clippy `--all-targets -D warnings` (avec et sans feature) et `fmt --check` propres.
-- Reste : rien pour la tâche. Les choix d'interprétation (complétions, jetons inachevés, codes `montant_invalide`/`contexte_invalide` hors spec, abattage anticipé…) sont dans `decisions.md` et attendent la relecture.
+- `cargo test --workspace` : 79 tests verts, 1 ignoré (`timing`). `cargo test -p engine --no-default-features` : 72 verts. clippy `--all-targets -D warnings` (avec et sans feature) et `fmt --check` propres.
+- Relecture indépendante : approuvée. Le relecteur a passé 1,1 million de lignes au fuzz : aucune panique, et l'aller-retour par la forme canonique tient. Corrections demandées et faites (voir `decisions.md`) : séparateurs ignorés à l'intérieur des jetons de cartes et d'entête (spec § 5.1), résultat refusé quand le héros est couché (`expect == Done` à un abattage sans lui), `truncated` limité aux décisions d'enchère non tapées. Le contrôleur a ratifié les codes `montant_invalide`/`contexte_invalide` et l'abattage anticipé après un tapis.
+- Reste : rien pour la tâche.
 

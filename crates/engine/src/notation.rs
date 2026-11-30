@@ -284,6 +284,18 @@ impl<'a> Parser<'a> {
         self.chars.get(i).copied()
     }
 
+    /// Indice du premier caractère non séparateur à partir de `i` : les séparateurs sont ignorés
+    /// à l'intérieur des jetons de cartes et d'entête (spec § 5.1). Seuls les nombres (et un `p`
+    /// nu) s'arrêtent à un séparateur.
+    fn next_sig(&self, i: usize) -> Option<usize> {
+        (i..self.chars.len()).find(|&k| !is_separator(self.chars[k]))
+    }
+
+    /// Caractère significatif suivant `i` exclu, avec son indice.
+    fn sig_after(&self, i: usize) -> Option<(usize, char)> {
+        self.next_sig(i + 1).map(|k| (k, self.chars[k]))
+    }
+
     fn ctx_is_valid(&self) -> bool {
         let c = self.ctx;
         let n = c.players.len();
@@ -379,21 +391,21 @@ impl<'a> Parser<'a> {
             }
             'm' | 'v' | 'n' => {
                 self.any_token = true;
-                self.pos += 1;
                 if c == 'v' && self.villain_stacks.len() + 1 >= self.n() {
                     return self.unknown(start);
                 }
+                let Some((digits, d0)) = self.sig_after(start) else {
+                    self.partial = true;
+                    return;
+                };
+                if !d0.is_ascii_digit() {
+                    return self.bad(start, start, "montant_invalide");
+                }
+                self.pos = digits;
                 let mut value: Option<u32> = Some(0);
                 while let Some(d) = self.get(self.pos).and_then(|ch| ch.to_digit(10)) {
                     value = value.and_then(|v| v.checked_mul(10)?.checked_add(d));
                     self.pos += 1;
-                }
-                if self.pos == start + 1 {
-                    if self.pos >= self.chars.len() {
-                        self.partial = true;
-                        return;
-                    }
-                    return self.bad(start, start, "montant_invalide");
                 }
                 let Some(v) = value.filter(|&v| (1..=MAX_HEADER_AMOUNT).contains(&v)) else {
                     return self.fail(
@@ -495,22 +507,22 @@ impl<'a> Parser<'a> {
             self.bad(start, start, "carte_invalide");
             return None;
         };
-        let Some(c2) = self.get(start + 1) else {
+        let Some((at, c2)) = self.sig_after(start) else {
             self.partial = true;
             return None;
         };
         let Some(suit) = suit_of(c2) else {
-            self.bad(start, start + 1, "carte_invalide");
+            self.bad(start, at, "carte_invalide");
             return None;
         };
         let card = Card::new(rank, suit);
         if self.explicit.contains(&card) {
             let message = format!("Carte déjà utilisée : {card}");
-            self.fail(start, start + 2, "carte_double", message);
+            self.fail(start, at + 1, "carte_double", message);
             return None;
         }
         self.explicit.push(card);
-        self.pos += 2;
+        self.pos = at + 1;
         Some(card)
     }
 
@@ -526,7 +538,7 @@ impl<'a> Parser<'a> {
         let Some(r1) = rank_of(self.chars[start]) else {
             return self.bad(start, start, "carte_invalide");
         };
-        let Some(c2) = self.get(start + 1) else {
+        let Some((i2, c2)) = self.sig_after(start) else {
             self.partial = true;
             return;
         };
@@ -535,23 +547,23 @@ impl<'a> Parser<'a> {
             return;
         }
         let Some(r2) = rank_of(c2) else {
-            return self.bad(start, start + 1, "carte_invalide");
+            return self.bad(start, i2, "carte_invalide");
         };
         let (hi, lo) = (r1.max(r2), r1.min(r2));
-        let suffix = if hi == lo {
-            ""
+        let (suffix, end) = if hi == lo {
+            ("", i2 + 1)
         } else {
-            match self.get(start + 2) {
+            match self.sig_after(i2) {
                 None => {
                     self.partial = true;
                     return;
                 }
-                Some('s') => "s",
-                Some('o') => "o",
+                Some((i3, 's')) => ("s", i3 + 1),
+                Some((i3, 'o')) => ("o", i3 + 1),
                 Some(_) => {
                     return self.fail(
                         start,
-                        start + 2,
+                        i2 + 1,
                         "suited_manquant",
                         "Précise s (assorties) ou o (dépareillées)".into(),
                     );
@@ -560,7 +572,6 @@ impl<'a> Parser<'a> {
         };
         let label = format!("{}{}{suffix}", rank_text(hi), rank_text(lo));
         let class = class_from_label(&label).expect("étiquette de classe valide");
-        let end = start + 2 + suffix.len();
         self.pos = end;
         self.canon[0].push(label.clone());
         self.hero = Some(HeroHand::Class {
@@ -754,6 +765,10 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn hero_live(&self) -> bool {
+        self.st().live_seats().contains(&self.ctx.hero)
+    }
+
     /// Plus aucune enchère possible : au plus un joueur non couché a encore des jetons.
     fn betting_over(&self) -> bool {
         let st = self.st();
@@ -768,7 +783,9 @@ impl<'a> Parser<'a> {
         let start = self.pos;
         let c = self.chars[start];
         if rank_of(c).is_some() {
-            let next_is_rank = self.get(start + 1).and_then(rank_of).is_some();
+            let next_is_rank = self
+                .sig_after(start)
+                .is_some_and(|(_, c2)| rank_of(c2).is_some());
             if street == Street::Flop && self.pending.is_empty() && next_is_rank {
                 return self.flop_shape_token();
             }
@@ -796,24 +813,30 @@ impl<'a> Parser<'a> {
     fn flop_shape_token(&mut self) {
         let start = self.pos;
         let mut ranks = [0u8; 3];
+        let mut at = start;
         for (k, rank) in ranks.iter_mut().enumerate() {
-            let Some(c) = self.get(start + k) else {
+            let next = if k == 0 {
+                Some(start)
+            } else {
+                self.next_sig(at + 1)
+            };
+            let Some(i) = next else {
                 self.partial = true;
                 return;
             };
-            let Some(r) = rank_of(c) else {
-                return self.bad(start, start + k, "carte_invalide");
+            let Some(r) = rank_of(self.chars[i]) else {
+                return self.bad(start, i, "carte_invalide");
             };
-            *rank = r;
+            (*rank, at) = (r, i);
         }
-        let mono = match self.get(start + 3) {
-            None => {
-                self.partial = true;
-                return;
-            }
-            Some('r') => false,
-            Some('m') => true,
-            Some(_) => return self.bad(start, start + 3, "carte_invalide"),
+        let Some((at, shape)) = self.sig_after(at) else {
+            self.partial = true;
+            return;
+        };
+        let mono = match shape {
+            'r' => false,
+            'm' => true,
+            _ => return self.bad(start, at, "carte_invalide"),
         };
         let label = format!(
             "{}{}{}{}",
@@ -822,13 +845,13 @@ impl<'a> Parser<'a> {
             rank_text(ranks[2]),
             if mono { 'm' } else { 'r' }
         );
-        self.pos = start + 4;
+        self.pos = at + 1;
         self.flop_shape = Some(FlopShape {
             ranks,
             mono,
             label: label.clone(),
             start,
-            end: start + 4,
+            end: at + 1,
         });
         self.deal(label);
     }
@@ -880,6 +903,8 @@ impl<'a> Parser<'a> {
                 self.villain_pending = Some((seat, Vec::new()));
                 self.pos += 1;
             }
+            // Un résultat n'a de sens que si le héros est encore dans le coup.
+            'g' | 'p' | 'e' if !self.hero_live() => self.bad(start, start, "action_inattendue"),
             c @ ('g' | 'p' | 'e') => {
                 self.showdown = true;
                 self.outcome = Some(match c {
@@ -924,8 +949,16 @@ impl<'a> Parser<'a> {
         if self.outcome.is_some() || st.phase() == Phase::Finished {
             return Expect::Done;
         }
-        if self.showdown || self.villain_pending.is_some() || st.phase() == Phase::Showdown {
+        if self.villain_pending.is_some() {
             return Expect::Outcome;
+        }
+        if self.showdown || st.phase() == Phase::Showdown {
+            // Abattage sans le héros : aucun résultat à taper.
+            return if self.hero_live() {
+                Expect::Outcome
+            } else {
+                Expect::Done
+            };
         }
         match st.phase() {
             Phase::Betting { seat } => Expect::Action {
@@ -1069,9 +1102,13 @@ impl<'a> Parser<'a> {
                     villain_cards: self.villain_cards.clone(),
                     outcome: self.outcome,
                     final_stacks: st.final_stacks(self.ctx.hero, self.outcome),
-                    truncated: !(phase == Phase::Finished
-                        || phase == Phase::Showdown
-                        || self.outcome.is_some()),
+                    // Tronquée : une décision d'enchère reste à taper. Un résultat absent ou des
+                    // cartes de board non tapées après un tapis ne tronquent pas la main.
+                    truncated: match phase {
+                        Phase::Betting { .. } => true,
+                        Phase::Board { .. } => !self.betting_over(),
+                        Phase::Showdown | Phase::Finished => false,
+                    },
                     saw_flop_3way: self.preflop_live == Some(3),
                     level_override: self.level_override,
                 });
@@ -1652,6 +1689,125 @@ mod tests {
     }
 
     #[test]
+    fn separators_are_ignored_inside_cards_and_headers() {
+        // Spec § 5.1 : espaces et `/` ignorés, sauf qu'ils terminent un nombre (et un `p` nu).
+        assert_eq!(
+            rec(&ctx_a(), "b a s j d 450 f c k h 7 s 2 d"),
+            rec(&ctx_a(), "basjd450fckh7s2d")
+        );
+        assert_eq!(
+            rec(&ctx_a(), "b as jd 450 f c / kh 7s 2d"),
+            rec(&ctx_a(), "basjd450fckh7s2d")
+        );
+        let r = parse_line(&ctx_b(), "s k9 s a");
+        assert!(r.can_save && r.diagnostics.is_empty());
+        assert_eq!(r.canonical, "s K9s a");
+        assert_eq!(
+            rec(&ctx_b(), "s a s a c a").hero_cards.to_vec(),
+            cards(&["As", "Ac"])
+        );
+        let r = rec(&ctx_a(), "m 5000 v 4150 b asjd");
+        assert_eq!(r.start_stacks, vec![5000, 4150, 9800]);
+        assert_eq!(
+            parse_line(&ctx_a(), "m 5000 v 4150 b asjd").canonical,
+            "b m5000 v4150 AsJd"
+        );
+        let r = parse_line(&ctx_a(), "basjd450fc k 7 2 r");
+        assert_eq!(r.canonical, "b AsJd 450 f c / K72r");
+        assert!(r.record.unwrap().suits_assumed);
+        // Un séparateur termine un montant : `4 50` fait deux montants, `p 66` est « pot puis 66 ».
+        assert_eq!(
+            typed(&rec(&ctx_a(), "b asjd 450 1500"), 0),
+            vec![(0, Action::RaiseTo(450)), (1, Action::RaiseTo(1500))]
+        );
+        let (_, d) = single_diag(&ctx_a(), "b asjd 4 50");
+        assert_eq!(
+            (d.code.as_str(), d.start, d.end),
+            ("relance_trop_petite", 7, 8)
+        );
+        let (_, d) = single_diag(&ctx_a(), "basjd450fc kh7s2d p 66");
+        assert_eq!(
+            (d.code.as_str(), d.message.as_str(), d.start, d.end),
+            (
+                "relance_trop_petite",
+                "La relance doit dépasser 1\u{202F}000",
+                20,
+                22
+            )
+        );
+        // Un jeton de carte suivi seulement de séparateurs reste inachevé, sans erreur.
+        for line in ["b a ", "b k9 ", "m "] {
+            let r = parse_line(&ctx_a(), line);
+            assert!(r.diagnostics.is_empty() && !r.can_save, "{line}");
+        }
+    }
+
+    #[test]
+    fn no_result_when_the_hero_folded() {
+        let line = "b asjd f 450 c kh7s2d x x 2c x x 3d x x g";
+        let (r, d) = single_diag(&ctx_a(), line);
+        assert_eq!(
+            (d.code.as_str(), d.start, d.end),
+            ("action_inattendue", line.len() - 1, line.len())
+        );
+        assert!(!r.can_save);
+        let r = parse_line(&ctx_a(), &line[..line.len() - 2]);
+        assert!(r.can_save && r.diagnostics.is_empty());
+        assert_eq!(r.expect, Expect::Done);
+        let rec = r.record.unwrap();
+        assert!(!rec.truncated);
+        assert_eq!(rec.final_stacks, None);
+    }
+
+    #[test]
+    fn missing_result_is_not_truncation() {
+        // Une décision d'enchère non tapée tronque la main ; un résultat absent ou un board non
+        // tapé après un tapis, non.
+        for (ctx, line, truncated, expect) in [
+            (ctx_b(), "s asks a c v kdkc", false, Expect::Outcome),
+            (
+                ctx_b(),
+                "s asks a c",
+                false,
+                Expect::Board {
+                    street: Street::Flop,
+                    missing: 3,
+                },
+            ),
+            (ctx_b(), "s asks a c 2h7d9cjsqd", false, Expect::Outcome),
+            (
+                ctx_b(),
+                "s asks c x 2h7d9c",
+                true,
+                Expect::Action {
+                    seat: 1,
+                    legal: Legal {
+                        fold: false,
+                        check: true,
+                        call: None,
+                        min_raise_to: Some(400),
+                        max_raise_to: Some(7600),
+                    },
+                    pot: 800,
+                },
+            ),
+            (
+                ctx_a(),
+                "basjd450fc kh7s2d x 350 c",
+                true,
+                Expect::Board {
+                    street: Street::Turn,
+                    missing: 1,
+                },
+            ),
+        ] {
+            let r = parse_line(&ctx, line);
+            assert_eq!(r.expect, expect, "{line}");
+            assert_eq!(r.record.unwrap().truncated, truncated, "{line}");
+        }
+    }
+
+    #[test]
     fn impossible_assumed_suits() {
         let (r, d) = single_diag(&ctx_a(), "b aa 450 f c asahad");
         assert_eq!(
@@ -1785,7 +1941,7 @@ mod tests {
                     _ => break,
                 }
             }
-            if st.phase() == Phase::Showdown && outcome > 0 {
+            if st.phase() == Phase::Showdown && st.live_seats().contains(&hero) && outcome > 0 {
                 line += [" g", " p", " e"][outcome - 1];
             }
             let r = parse_line(&ctx, &line);
