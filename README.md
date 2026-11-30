@@ -16,4 +16,4 @@ Quand la spec ou le plan citent `rapport-recherche-solveur-poker.md`, il s'agit 
 
 ## État
 
-Jalon 1.1, tâche 1 faite : workspace Rust, CI, cartes et classes de mains (crate `engine`). Suivi détaillé dans [`docs/contexte/etat.md`](docs/contexte/etat.md) ; instructions pour les sessions de travail dans [`CLAUDE.md`](CLAUDE.md).
+Jalon 1.1, tâches 1 et 2 faites : workspace Rust, CI, cartes, classes de mains et table d'équités préflop (crate `engine`). Suivi détaillé dans [`docs/contexte/etat.md`](docs/contexte/etat.md) ; instructions pour les sessions de travail dans [`CLAUDE.md`](CLAUDE.md).

@@ -2,3 +2,5 @@
 
 pub mod cards;
 pub mod classes;
+#[cfg(feature = "solver")]
+pub mod equity;

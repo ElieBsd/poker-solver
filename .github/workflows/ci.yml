@@ -12,11 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # La version et les composants viennent de rust-toolchain.toml.
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: "1.100"
-          components: clippy, rustfmt
+      # Source unique : rust-toolchain.toml (version, composants, cibles).
+      # `rustup toolchain install` sans argument installe ce que le fichier demande.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --workspace -- -D warnings

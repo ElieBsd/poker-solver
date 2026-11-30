@@ -22,7 +22,8 @@ Clippy et fmt doivent passer à chaque commit. Node 26 / npm 11 sont dans `/opt/
 
 ## Carte du dépôt
 
-- `crates/engine/` : cartes (`cards.rs`), classes de mains 169 (`classes.rs`), puis évaluateur et solveur.
+- `crates/engine/` : cartes (`cards.rs`), classes de mains 169 (`classes.rs`), table d'équités (`equity.rs`, `data/equity169.bin`), puis évaluateur et solveur.
+- `crates/xtask/` : outils (`cargo run -p xtask -- gen-equity …`). `data/vendor/` : données tierces (exact.txt, licence BSD).
 - `docs/contexte/` : documentation de suivi (voir ci-dessus). `docs/research/`, `docs/superpowers/` : cadrage, spec, plan.
 - `.superpowers/` : espace de travail local, ignoré par git.
 - `prompt-fable-solveur-poker.md` (racine) : fichier de l'utilisateur, non suivi, ne pas commiter ni modifier.
