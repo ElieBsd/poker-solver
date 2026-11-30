@@ -16,4 +16,4 @@ Quand la spec ou le plan citent `rapport-recherche-solveur-poker.md`, il s'agit 
 
 ## État
 
-Aucun code pour l'instant : l'implémentation démarre au jalon 1.1, tâche 1 du plan.
+Jalon 1.1, tâche 1 faite : workspace Rust, CI, cartes et classes de mains (crate `engine`). Suivi détaillé dans [`docs/contexte/etat.md`](docs/contexte/etat.md) ; instructions pour les sessions de travail dans [`CLAUDE.md`](CLAUDE.md).

@@ -1,0 +1,8 @@
+target/
+node_modules/
+web/build/
+web/src/lib/engine-pkg/
+data/external/
+*.db*
+.env
+.superpowers/

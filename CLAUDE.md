@@ -1,0 +1,40 @@
+# poker-solver
+
+Outil personnel d'étude du poker (NLHE, heads-up et 3 joueurs, tournoi « le gagnant rafle tout », 5 à 150 bb), usage non commercial. Workspace Rust (`crates/engine`, plus tard `crates/server`) + front SvelteKit (`web/`, à venir). UI en français ; identifiants de code en anglais. On travaille directement sur `main`, on ne pousse jamais.
+
+## Commencer ici
+
+1. `docs/contexte/etat.md` : où en est-on (tâches 1 à 14 du jalon 1.1).
+2. `docs/contexte/decisions.md`, `architecture.md`, `pieges.md` : décisions/écarts, assemblage réel, pièges rencontrés.
+3. Spec (fait foi) : `docs/superpowers/specs/2026-11-30-jalon-1-1-tapis-courts-design.md`. Plan : `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`. Rapport de cadrage : `docs/research/rapport-recherche-solveur-poker.md` (long, à lire par section).
+
+## Commandes
+
+Rust n'est PAS dans le PATH des shells : préfixer chaque commande.
+
+```
+export PATH="$HOME/.cargo/bin:$PATH" && cargo test --workspace
+export PATH="$HOME/.cargo/bin:$PATH" && cargo clippy --workspace -- -D warnings
+export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check
+```
+
+Clippy et fmt doivent passer à chaque commit. Node 26 / npm 11 sont dans `/opt/homebrew/bin`.
+
+## Carte du dépôt
+
+- `crates/engine/` : cartes (`cards.rs`), classes de mains 169 (`classes.rs`), puis évaluateur et solveur.
+- `docs/contexte/` : documentation de suivi (voir ci-dessus). `docs/research/`, `docs/superpowers/` : cadrage, spec, plan.
+- `.superpowers/` : espace de travail local, ignoré par git.
+- `prompt-fable-solveur-poker.md` (racine) : fichier de l'utilisateur, non suivi, ne pas commiter ni modifier.
+
+## Conventions non évidentes
+
+- Jetons `u32` ; montants en bb `f64` calculés à l'affichage seulement.
+- Textes visibles en français, copiés de la spec. Nombres au format français : virgule décimale, U+202F pour milliers et avant `%`, U+2212 pour le moins.
+- Routes HTTP sous `/api` ; seule `/api/health` sans en-tête `Tailscale-User-Login`. Ports Docker publiés en `127.0.0.1`. Aucun secret dans le dépôt.
+- Valeurs attendues des tests du solveur (spec § 6.4) : ne jamais les modifier pour faire passer un test.
+- Commits : `feat(engine): …`, `feat(server): …`, `feat(web): …`, `chore(deploy): …`. Stager par chemin explicite, jamais `git add -A`.
+
+## Tenir la documentation à jour (obligatoire)
+
+À chaque tâche, dans le même commit que le code : mettre à jour `etat.md` (fait / vérifié et comment / reste / bloqué), `decisions.md` (écarts, avec date et raison), `architecture.md`, `pieges.md`, et la section « État » de `README.md`. N'écrire que ce qui ne se lit pas dans le code : pourquoi, pièges, état, mesures (avec date et machine). Relire en fin de tâche et retirer ce qui est périmé.
