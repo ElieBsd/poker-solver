@@ -1,6 +1,6 @@
 //! Moteur de règles d'une main de NLHE à 2 ou 3 joueurs (spec § 4) : blindes, ordre de parole,
-//! relance minimale, mises non suivies, pots annexes et tapis finaux. Sans dépendance au solveur
-//! (compilé aussi en WebAssembly).
+//! relance minimale, mises non suivies, pots annexes et tapis finaux. Sans dépendance au solveur :
+//! destiné à être compilé aussi en WebAssembly (tâche 10).
 
 use serde::{Deserialize, Serialize};
 
@@ -110,7 +110,7 @@ pub enum HeroOutcome {
 }
 
 /// État d'une main. Invariant : `stacks + pot == somme des tapis de départ` à tout instant.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandState {
     button: usize,
     bb: u32,
@@ -240,7 +240,9 @@ impl HandState {
             }
             Action::RaiseTo(n) => {
                 let all_in_to = self.street_bet[seat] + self.stacks[seat];
-                if n > all_in_to {
+                // Montant au-delà du tapis : avertir seulement si le joueur finit bien à tapis (un
+                // simple call qui lui laisse des jetons n'est pas « ramené au tapis »).
+                if n > all_in_to && (legal.max_raise_to.is_some() || to_call >= self.stacks[seat]) {
                     warnings.push(RuleWarning::ClippedToAllIn { to: all_in_to });
                 }
                 match legal.min_raise_to.zip(legal.max_raise_to) {
@@ -290,6 +292,16 @@ impl HandState {
         self.last_raise = self.bb;
         self.start_round((self.button + 1) % self.n());
         Ok(())
+    }
+
+    /// Mise à égaliser sur la street en cours.
+    pub fn current_bet(&self) -> u32 {
+        self.current_bet
+    }
+
+    /// Engagé par chaque siège sur la street en cours.
+    pub fn street_bets(&self) -> &[u32] {
+        &self.street_bet
     }
 
     /// Total des contributions non rendues.
@@ -825,6 +837,33 @@ mod tests {
                 street: Street::Flop,
                 cards: 3
             }
+        );
+    }
+
+    #[test]
+    fn raise_that_becomes_a_call_reports_a_true_amount() {
+        // Personne ne peut répondre et le joueur garde des jetons : simple call, sans avertissement.
+        let mut st = hand(&[8000, 300], 0, 200, 400);
+        let a = st.apply(Action::RaiseTo(9000)).unwrap();
+        assert_eq!((a.action, a.to, a.added), (Action::Call, 300, 100));
+        assert_eq!(a.warnings, vec![]);
+        // Le call le met à tapis : le montant signalé est celui réellement atteint.
+        let mut st = hand(&[3600, 700], 0, 200, 400);
+        st.apply(Action::AllIn).unwrap();
+        let a = st.apply(Action::RaiseTo(5000)).unwrap();
+        assert_eq!((a.action, a.to, a.added), (Action::Call, 700, 300));
+        assert_eq!(a.warnings, vec![RuleWarning::ClippedToAllIn { to: 700 }]);
+    }
+
+    #[test]
+    fn hand_state_serde_round_trip() {
+        let mut st = hand(&[6400, 4150, 9800], 0, 100, 200);
+        st.apply(Action::RaiseTo(450)).unwrap();
+        let json = serde_json::to_string(&st).unwrap();
+        assert_eq!(serde_json::from_str::<HandState>(&json).unwrap(), st);
+        assert_eq!(
+            (st.current_bet(), st.street_bets()),
+            (450, &[450, 100, 200][..])
         );
     }
 

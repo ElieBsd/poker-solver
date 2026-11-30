@@ -16,4 +16,4 @@ Quand la spec ou le plan citent `rapport-recherche-solveur-poker.md`, il s'agit 
 
 ## État
 
-Jalon 1.1, tâches 1 à 4 faites : workspace Rust, CI, cartes, classes de mains, table d'équités préflop, solveur tapis/passe heads-up et moteur de règles d'une main à 2 ou 3 joueurs avec pots annexes (crate `engine`). Suivi détaillé dans [`docs/contexte/etat.md`](docs/contexte/etat.md) ; instructions pour les sessions de travail dans [`CLAUDE.md`](CLAUDE.md).
+Jalon 1.1, tâches 1 à 5 faites : workspace Rust, CI, cartes, classes de mains, table d'équités préflop, solveur tapis/passe heads-up, moteur de règles d'une main à 2 ou 3 joueurs avec pots annexes et analyseur de la notation de saisie au clavier (crate `engine`). Suivi détaillé dans [`docs/contexte/etat.md`](docs/contexte/etat.md) ; instructions pour les sessions de travail dans [`CLAUDE.md`](CLAUDE.md).

@@ -1,10 +1,11 @@
 //! Moteur de poker : cartes, classes de mains, équités préflop, solveur tapis/passe (feature
-//! `solver`), moteur de règles d'une main (plus tard : notation).
+//! `solver`), moteur de règles d'une main et notation de saisie (sans feature).
 
 pub mod cards;
 pub mod classes;
 #[cfg(feature = "solver")]
 pub mod equity;
+pub mod notation;
 #[cfg(feature = "solver")]
 pub mod pushfold;
 pub mod rules;

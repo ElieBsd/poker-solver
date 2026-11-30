@@ -7,3 +7,6 @@
 - Pas de numpy dans le `python3` système : pour exécuter le script de référence `pushfold_vecteurs_jalon_1_1.py`, créer un venv (`python3 -m venv … && pip install numpy`) ; le relecteur de la tâche 3 l'a fait.
 - proptest écrit `crates/engine/proptest-regressions/` au premier échec. Le supprimer si l'échec venait du test lui-même ; le versionner s'il capture un vrai bogue corrigé. `PROPTEST_CASES=50000` augmente le nombre de cas sans toucher au code (le test garde les 256 par défaut).
 - `HandState::pots()` exclut la mise non suivie, `pot()` la compte tant que le tour d'enchères n'est pas clos : leurs sommes ne sont égales qu'hors phase `Betting`.
+- Notation : ne pas utiliser `char::to_lowercase` (peut produire plusieurs caractères et décaler les plages des diagnostics) ; `to_ascii_lowercase` garde un caractère pour un.
+- Notation : `parse_line` tourne à chaque frappe, et un montant en fin de ligne est complet. Taper `450` passe donc par `4` et `45`, qui donnent une erreur `relance_trop_petite` transitoire : l'interface (tâche 12) peut vouloir atténuer une erreur située sur le dernier jeton.
+- Clippy 1.100 refuse `x % 3 == 0` (`manual_is_multiple_of`) : écrire `x.is_multiple_of(3)`.

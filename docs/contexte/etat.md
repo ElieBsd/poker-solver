@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-11-30 (fin de la tâche 4). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-11-30 (fin de la tâche 5). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -8,7 +8,7 @@ Dernière mise à jour : 2026-11-30 (fin de la tâche 4). Jalon en cours : 1.1 �
 | 2 | Table d'équités préflop | Faite, relecture indépendante : approuvée (table entière recalculée en Python, écart max 3e-8), remarques mineures seulement |
 | 3 | Solveur tapis/passe heads-up | Faite, relecture indépendante : approuvée après correction (arrêt à 1e-7 bb) |
 | 4 | Moteur de règles | Faite, en attente de relecture indépendante |
-| 5 | Voir le plan | à faire |
+| 5 | Notation de saisie | Faite, en attente de relecture indépendante |
 | 6 | Voir le plan | à faire |
 | 7 | Voir le plan | à faire |
 | 8 | Voir le plan | à faire |
@@ -74,4 +74,12 @@ Les temps de 12 et 15 bb sont bruités (passage unique). Le plafond n'est jamais
 `engine::rules::HandState` (sans feature). Vérifié le 2026-11-30 (MacBook Apple M2) :
 - `cargo test -p engine rules` : 19 tests verts, dont les 13 du plan (main A de la spec § 5.7 : pots 1 000 / 1 700 / 1 700, tapis finaux 8 200 / 4 050 / 8 100), 5 tests de cas limites (tapis ou relance qui ne fait que payer, tapis incomplet, abattage à 2 dans une main à 3, jeton impair, serde) et la propriété `chips_are_conserved` (256 cas ; passée aussi à 50 000 cas en local avec `PROPTEST_CASES=50000`). La propriété vérifie aussi que les pots couvrent le pot hors enchères et que des tapis finaux calculés somment au total de départ.
 - `cargo test --workspace` : 34 tests verts, 1 ignoré (`timing`). clippy `--all-targets -D warnings` et `fmt --check` propres. `cargo build -p engine --no-default-features` compile, `cargo test -p engine --no-default-features rules` passe.
+
+## Tâche 5 : faite (relecture indépendante à venir)
+
+`engine::notation::parse_line` (sans feature). Vérifié le 2026-11-30 (MacBook Apple M2) :
+- `cargo test -p engine notation` : 40 tests verts : les 3 tests de référence et les 26 tests de détail du brief, 10 tests complémentaires (messages au format U+202F, fold gratuit, action après la fin, résultat sans board après un tapis, jetons inachevés non enregistrables, couleurs supposées impossibles, montants et contexte invalides, sérialisation) et la propriété `canonical_is_stable` (256 cas ; passée aussi avec `PROPTEST_CASES=50000` en release) : une suite aléatoire d'actions légales rendue en forme canonique se relit sans diagnostic, à l'identique, et redonne le même enregistrement.
+- Reliquats de la tâche 4 corrigés dans `rules.rs` : `ClippedToAllIn` ne ment plus quand un montant trop grand devient un simple call (test `raise_that_becomes_a_call_reports_a_true_amount`) ; `HandState` dérive `Serialize, Deserialize, PartialEq, Eq` (test `hand_state_serde_round_trip`) ; commentaire « compilé aussi en WebAssembly » reformulé en intention. `cargo test -p engine rules` : 21 tests verts.
+- `cargo test --workspace` : 76 tests verts, 1 ignoré (`timing`). `cargo test -p engine --no-default-features` : 69 verts. clippy `--all-targets -D warnings` (avec et sans feature) et `fmt --check` propres.
+- Reste : rien pour la tâche. Les choix d'interprétation (complétions, jetons inachevés, codes `montant_invalide`/`contexte_invalide` hors spec, abattage anticipé…) sont dans `decisions.md` et attendent la relecture.
 
