@@ -21,6 +21,19 @@ Dernière mise à jour : 2026-11-30 (fin de la tâche 5). Jalon en cours : 1.1 �
 
 Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`.
 
+## Reprendre ici
+
+L'implémentation s'est arrêtée volontairement après la tâche 5, à la demande de l'utilisateur. Prochaine étape : la tâche 6 (analyse d'une main). Consignes à porter dans les tâches suivantes, issues des relectures :
+
+- **Tâche 6, détection du tapis de la SB.** `rules` normalise en `Call` un `AllIn`/`RaiseTo` qui ne peut pas relancer (SB à tapis pour moins que la BB, ou BB déjà postée à tapis). Dans `analyse_hand`, il faut donc compter comme « jam » de la SB, en heads-up préflop : sa première action si elle la met à tapis (tapis restant 0), ou un call quand la BB est déjà à tapis. Sinon, le cas S ≤ 1 de la spec § 6.1 serait classé « limp », hors modèle.
+- **Tâche 7, `ENGINE_VERSION` (build.rs).** Le hash Git doit avoir un repli quand `.git` est absent, par exemple au build Docker, sinon l'image ne se construit pas.
+- **Tâche 9.** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seul le champ `exploitability_bb` le révèle.
+- **Tâche 12.** Pendant la frappe d'un montant, des préfixes comme `4` ou `45` déclenchent `relance_trop_petite`. N'afficher un diagnostic dont la plage finit en fin de ligne sur un nombre qu'après un séparateur ou `Entrée` (voir pieges.md).
+- **Tâche 13, e2e Playwright.** Lancer `cargo run -p server` depuis la racine du dépôt (`WEB_DIR=web/build` est relatif).
+- **Tâche 14.** L'image est construite pour `linux/amd64` sur ce poste arm64, donc en émulation. Docker est fourni ici par colima (`colima start --vm-type vz --vz-rosetta`), avec les CLI `docker`, `docker-compose` et `docker-buildx` installées par Homebrew.
+
+Outillage du poste (2026-11-30, MacBook Apple M2) : rustup et Rust 1.100.1 avec la cible wasm32, dans `~/.cargo/bin` (hors PATH, voir CLAUDE.md) ; wasm-pack 0.15.1 (`cargo install`) ; Node 26.13, npm 11.20 ; Docker 29 via colima 0.10.3.
+
 ## Tâche 1 : faite
 
 Vérifié le 2026-11-30 (MacBook Apple M2) :
