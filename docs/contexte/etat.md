@@ -1,13 +1,13 @@
 # État du projet
 
-Dernière mise à jour : 2026-11-30 (fin de la tâche 3). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-11-30 (fin de la tâche 4). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
 | 1 | Dépôt, CI, cartes et classes de mains | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 2 | Table d'équités préflop | Faite, relecture indépendante : approuvée (table entière recalculée en Python, écart max 3e-8), remarques mineures seulement |
 | 3 | Solveur tapis/passe heads-up | Faite, relecture indépendante : approuvée après correction (arrêt à 1e-7 bb) |
-| 4 | Voir le plan | à faire |
+| 4 | Moteur de règles | Faite, en attente de relecture indépendante |
 | 5 | Voir le plan | à faire |
 | 6 | Voir le plan | à faire |
 | 7 | Voir le plan | à faire |
@@ -68,3 +68,10 @@ Mesures (2026-11-30, MacBook Apple M2, release, q = 0,5, arrêt à 1e-7 bb, plaf
 | 500 | 50 000 (plafond) | 490 à 515 ms | 4,55e-7 | −0,486455 | 1,84 | 0,78 |
 
 Les temps de 12 et 15 bb sont bruités (passage unique). Le plafond n'est jamais atteint pour S ≤ 120 ; au-delà, le nombre d'itérations n'est pas monotone (110 : 39 400 ; 135 : plafond ; 150 : 31 000 ; 175 : 42 100 ; 400 : 48 600), et l'exploitabilité reste ≤ 1e-6 partout. À S = 2, la part de tapis vaut 89,47 % (spec : 89,47 %).
+
+## Tâche 4 : faite (relecture indépendante à venir)
+
+`engine::rules::HandState` (sans feature). Vérifié le 2026-11-30 (MacBook Apple M2) :
+- `cargo test -p engine rules` : 19 tests verts, dont les 13 du plan (main A de la spec § 5.7 : pots 1 000 / 1 700 / 1 700, tapis finaux 8 200 / 4 050 / 8 100), 5 tests de cas limites (tapis ou relance qui ne fait que payer, tapis incomplet, abattage à 2 dans une main à 3, jeton impair, serde) et la propriété `chips_are_conserved` (256 cas ; passée aussi à 50 000 cas en local avec `PROPTEST_CASES=50000`). La propriété vérifie aussi que les pots couvrent le pot hors enchères et que des tapis finaux calculés somment au total de départ.
+- `cargo test --workspace` : 34 tests verts, 1 ignoré (`timing`). clippy `--all-targets -D warnings` et `fmt --check` propres. `cargo build -p engine --no-default-features` compile, `cargo test -p engine --no-default-features rules` passe.
+
