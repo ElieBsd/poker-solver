@@ -1,0 +1,4 @@
+5-card counts: {'high': 1302540, 'pair': 1098240, 'two pair': 123552, 'trips': 54912, 'straight': 10200, 'flush': 5108, 'full': 3744, 'quads': 624, 'sf(incl royal)': 40} royal: 4 total: 2598960
+no shared suit   (AsAh vs KdKc): boards=1712304 AAwin=1388072 tie=6538 KKwin=317694 win%=81.0646 tie%=0.3818 lose%=18.5536 equityAA%=81.2555
+one shared suit  (AsAh vs KsKd): boards=1712304 AAwin=1399204 tie=7923 KKwin=305177 win%=81.7147 tie%=0.4627 lose%=17.8226 equityAA%=81.9461
+two shared suits (AsAh vs KsKh): boards=1712304 AAwin=1410336 tie=9308 KKwin=292660 win%=82.3648 tie%=0.5436 lose%=17.0916 equityAA%=82.6366
