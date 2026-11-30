@@ -12,7 +12,8 @@ const TOTAL_COMBOS: f64 = 1_326.0;
 const MAX_STACK_BB: f64 = 500.0;
 const MAX_ITERATIONS: u32 = 50_000;
 const CHECK_EVERY: u32 = 100;
-const TARGET_EXPLOITABILITY_BB: f64 = 1e-6;
+/// 1e-7 et non 1e-6 (spec § 6.2) : voir `docs/contexte/decisions.md`.
+const TARGET_EXPLOITABILITY_BB: f64 = 1e-7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PushFoldParams {

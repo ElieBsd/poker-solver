@@ -6,7 +6,7 @@ Dernière mise à jour : 2026-11-30 (fin de la tâche 3). Jalon en cours : 1.1 �
 |---|---|---|
 | 1 | Dépôt, CI, cartes et classes de mains | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 2 | Table d'équités préflop | Faite, relecture indépendante : approuvée (table entière recalculée en Python, écart max 3e-8), remarques mineures seulement |
-| 3 | Solveur tapis/passe heads-up | Faite (voir ci-dessous), relecture à venir |
+| 3 | Solveur tapis/passe heads-up | Faite, relecture indépendante : approuvée après correction (arrêt à 1e-7 bb) |
 | 4 | Voir le plan | à faire |
 | 5 | Voir le plan | à faire |
 | 6 | Voir le plan | à faire |
@@ -43,23 +43,28 @@ Vérifié le 2026-11-30 (MacBook Apple M2) :
 
 `engine::pushfold::solve_pushfold` (feature `solver`). Vérifié le 2026-11-30 (MacBook Apple M2) :
 - `cargo test -p engine pushfold --release` : 5 tests verts (table de contrôle de la spec § 6.4 aux 7 tapis, contrôles par main, S = 0,8, hors domaine, petite blinde 0,25).
-- `cargo test --workspace` (debug, 6 s) : 15 tests verts, 1 ignoré (`timing`). clippy `--all-targets -D warnings` et `fmt --check` propres.
-- Temps de `s(10.0)` en release (`cargo test -p engine --release timing -- --ignored --nocapture`) : 16 à 29 ms (1 500 itérations), le premier appel d'un processus incluant la construction des tables d'équités et de retrait. Cible du plan : < 500 ms.
+- `cargo test --workspace` (debug, 20 s depuis l'arrêt à 1e-7) : 15 tests verts, 1 ignoré (`timing`). clippy `--all-targets -D warnings` et `fmt --check` propres.
+- Temps de `s(10.0)` en release (`cargo test -p engine --release timing -- --ignored --nocapture`) : 50 à 55 ms (5 200 itérations, arrêt à 1e-7 bb). Cible du plan : < 500 ms. (Avec l'arrêt initial à 1e-6 de la spec : 16 ms, 1 500 itérations.)
+- Relecture indépendante : approuvée. Le relecteur a exécuté le script Python de référence (venv numpy) ; à règles d'arrêt identiques, le solveur Rust le reproduit à ≤ 5e-6 près avec les mêmes nombres d'itérations. Correction demandée et faite : arrêt à 1e-7 bb au lieu de 1e-6 (voir `decisions.md`).
 
-Mesures (2026-11-30, MacBook Apple M2, release, q = 0,5, arrêt à 1e-6 bb) :
+Mesures (2026-11-30, MacBook Apple M2, release, q = 0,5, arrêt à 1e-7 bb, plafond 50 000) :
 
-| S (bb) | Itérations | Temps | Valeur SB | Tapis % | Call % |
-|---|---|---|---|---|---|
-| 0,8 | 100 | 6 ms | 0 | 100 | 100 |
-| 2 | 1 300 | 23 ms | +0,009548 | 89,70 | 100,00 |
-| 5 | 1 100 | 15 ms | +0,056201 | 71,49 | 62,02 |
-| 7 | 1 400 | 17 ms | +0,016863 | 66,31 | 48,61 |
-| 10 | 1 500 | 15 ms | −0,045371 | 58,28 | 37,38 |
-| 15 | 1 900 | 19 ms | −0,127227 | 45,66 | 28,54 |
-| 20 | 2 100 | 21 ms | −0,183190 | 40,19 | 21,72 |
-| 25 | 2 400 | 24 ms | −0,229293 | 36,35 | 17,35 |
-| 50 | 4 700 | 46 ms | −0,360169 | 20,13 | 8,82 |
-| 100 | 9 200 | 92 ms | −0,434501 | 9,99 | 4,05 |
-| 500 | 24 200 | 243 ms | −0,486456 | 1,84 | 0,78 |
+| S (bb) | Itérations | Temps | Exploitabilité atteinte | Valeur SB | Tapis % | Call % |
+|---|---|---|---|---|---|---|
+| 0,8 | 100 | 5 ms | 0 | 0 | 100 | 100 |
+| 2 | 4 000 | 41 ms | 9,96e-8 | +0,009549 | 89,47 | 100,00 |
+| 5 | 5 100 | 56 ms | 9,82e-8 | +0,056201 | 71,49 | 62,07 |
+| 7 | 6 000 | 68 ms | 9,92e-8 | +0,016863 | 66,31 | 48,61 |
+| 10 | 5 200 | 50 ms | 9,21e-8 | −0,045371 | 58,28 | 37,38 |
+| 12 | 4 500 | 87 ms | 9,78e-8 | −0,082529 | 53,24 | 33,03 |
+| 15 | 6 800 | 122 ms | 9,00e-8 | −0,127227 | 45,66 | 28,55 |
+| 20 | 6 700 | 71 ms | 9,86e-8 | −0,183190 | 40,23 | 21,72 |
+| 25 | 7 400 | 72 ms | 9,96e-8 | −0,229293 | 36,35 | 17,35 |
+| 50 | 20 900 | 236 ms | 9,19e-8 | −0,360169 | 20,13 | 8,82 |
+| 100 | 42 600 | 425 ms | 9,96e-8 | −0,434500 | 9,99 | 4,03 |
+| 135 | 50 000 (plafond) | 483 ms | 3,78e-7 | | | |
+| 200 | 50 000 (plafond) | 603 ms | 3,02e-7 | | | |
+| 300 | 50 000 (plafond) | 491 ms | 1,22e-7 | | | |
+| 500 | 50 000 (plafond) | 490 à 515 ms | 4,55e-7 | −0,486455 | 1,84 | 0,78 |
 
-Le plafond de 50 000 itérations n'est atteint à aucun tapis du domaine mesuré (500 bb : 24 200). À S = 2, la part de tapis (89,70 %) s'écarte de 0,23 point de la valeur de la spec (89,47 %, tolérance 0,3) : voir `pieges.md`.
+Les temps de 12 et 15 bb sont bruités (passage unique). Le plafond n'est jamais atteint pour S ≤ 120 ; au-delà, le nombre d'itérations n'est pas monotone (110 : 39 400 ; 135 : plafond ; 150 : 31 000 ; 175 : 42 100 ; 400 : 48 600), et l'exploitabilité reste ≤ 1e-6 partout. À S = 2, la part de tapis vaut 89,47 % (spec : 89,47 %).
