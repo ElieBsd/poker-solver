@@ -38,4 +38,4 @@ Tests du moteur de règles : `cargo test -p engine rules` ; de la notation : `ca
 
 ## Tenir la documentation à jour (obligatoire)
 
-À chaque tâche, dans le même commit que le code : mettre à jour `etat.md` (fait / vérifié et comment / reste / bloqué), `decisions.md` (écarts, avec date et raison), `architecture.md`, `pieges.md`, et la section « État » de `README.md`. N'écrire que ce qui ne se lit pas dans le code : pourquoi, pièges, état, mesures (avec date et machine). Relire en fin de tâche et retirer ce qui est périmé.
+À chaque tâche, dans le même commit que le code : mettre à jour `etat.md` (fait / vérifié et comment / reste / bloqué), `decisions.md` (écarts, avec date et raison), `architecture.md` et `pieges.md` (le README reste une vitrine : installation et lancement, sans suivi d'état). N'écrire que ce qui ne se lit pas dans le code : pourquoi, pièges, état, mesures (avec date et machine). Relire en fin de tâche et retirer ce qui est périmé.

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Poker Solver">
+  <defs>
+    <radialGradient id="felt" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#2a8a5c"/>
+      <stop offset="100%" stop-color="#14523a"/>
+    </radialGradient>
+  </defs>
+  <!-- jeton -->
+  <circle cx="80" cy="80" r="74" fill="url(#felt)"/>
+  <circle cx="80" cy="80" r="62" fill="none" stroke="#f4ecd8" stroke-width="16"
+          stroke-dasharray="24.7 24" transform="rotate(-12 80 80)"/>
+  <circle cx="80" cy="80" r="74" fill="none" stroke="#0e3b29" stroke-width="2"/>
+  <circle cx="80" cy="80" r="50" fill="#f4ecd8"/>
+  <circle cx="80" cy="80" r="44" fill="none" stroke="#1d6b48" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <!-- pique -->
+  <path transform="translate(54 53) scale(0.52)" fill="#1c1c1c"
+        d="M50 5C50 5 10 40 10 62C10 78 26 86 40 78C44 76 46 73 47 70C46 82 42 90 34 95L66 95C58 90 54 82 53 70C54 73 56 76 60 78C74 86 90 78 90 62C90 40 50 5 50 5Z"/>
+</svg>
