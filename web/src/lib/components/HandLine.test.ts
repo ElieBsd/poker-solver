@@ -1,33 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeAll, expect, test, vi } from 'vitest';
 import { ApiFailure } from '../api';
-import { initEngine } from '../engine';
+import { ctxA, ctxB, loadEngine, press, type } from '../test-utils';
 import type { HandInput } from '../types/HandInput';
 import type { SessionCtx } from '../types/SessionCtx';
 import HandLine from './HandLine.svelte';
 
-const ctxA: SessionCtx = {
-	players: ['Héros', 'Léa', 'Marc'],
-	hero: 0,
-	stacks: [6400, 4150, 9800],
-	levels: [{ sb: 100, bb: 200 }],
-	level_index: 0,
-	default_button: 0
-};
-const ctxB: SessionCtx = {
-	players: ['Héros', 'Marc'],
-	hero: 0,
-	stacks: [3600, 8000],
-	levels: [{ sb: 200, bb: 400 }],
-	level_index: 0,
-	default_button: 0
-};
-
-beforeAll(async () => {
-	await initEngine(readFileSync(join(import.meta.dirname, '../engine-pkg/engine_wasm_bg.wasm')));
-});
+beforeAll(loadEngine);
 
 /** `saveHand` simulé : se résout après 50 ms. */
 function slowSave() {
@@ -40,29 +19,6 @@ function setup(ctx: SessionCtx, submit = slowSave()) {
 	const input = screen.getByRole('textbox') as HTMLInputElement;
 	return { input, submit, onshortcut };
 }
-
-function codeOf(ch: string): string {
-	if (/[0-9]/.test(ch)) return `Digit${ch}`;
-	if (/[a-z]/i.test(ch)) return `Key${ch.toUpperCase()}`;
-	return ch === ' ' ? 'Space' : '';
-}
-
-/** Frappe comme un navigateur : `keydown`, puis insertion et `input` si rien ne l'a empêché. */
-async function type(input: HTMLInputElement, text: string) {
-	for (const ch of text) {
-		const notPrevented = await fireEvent.keyDown(input, { key: ch, code: codeOf(ch) });
-		if (notPrevented) {
-			const s = input.selectionStart ?? input.value.length;
-			const e = input.selectionEnd ?? s;
-			input.value = input.value.slice(0, s) + ch + input.value.slice(e);
-			input.setSelectionRange(s + 1, s + 1);
-			await fireEvent.input(input);
-		}
-	}
-}
-
-const press = (input: HTMLInputElement, key: string, mods: Partial<KeyboardEventInit> = {}) =>
-	fireEvent.keyDown(input, { key, code: key, ...mods });
 
 test('double_enter_saves_once', async () => {
 	const { input, submit } = setup(ctxB);
@@ -169,4 +125,25 @@ test('Enter on an incomplete line says nothing is saved', async () => {
 	await press(input, 'Enter');
 	expect(submit).not.toHaveBeenCalled();
 	expect(screen.getByText("Ligne incomplète : rien n'est enregistré.")).toBeTruthy();
+});
+
+test('a warning hidden on a trailing amount is shown by a first Enter, saved by a second', async () => {
+	const { input, submit } = setup(ctxA);
+	await type(input, 'basjd300');
+	expect(document.body.textContent).not.toContain('Relance sous le minimum');
+	await press(input, 'Enter');
+	expect(submit).not.toHaveBeenCalled();
+	expect(screen.getByText('Relance sous le minimum (400) : acceptée')).toBeTruthy();
+	await press(input, 'Enter');
+	expect(submit).toHaveBeenCalledTimes(1);
+	expect(submit).toHaveBeenCalledWith({ line: 'basjd300', draft: false });
+	await waitFor(() => expect(input.value).toBe(''));
+});
+
+test('a warning already visible does not cost a second Enter', async () => {
+	const { input, submit } = setup(ctxB);
+	await type(input, 's k9s 9000 ');
+	expect(screen.getByText(/Montant ramené au tapis/)).toBeTruthy();
+	await press(input, 'Enter');
+	expect(submit).toHaveBeenCalledTimes(1);
 });

@@ -100,8 +100,14 @@
 	async function save(draft: boolean) {
 		if (saving || line.trim() === '') return;
 		if (!draft) {
+			// Un diagnostic masqué sur un montant en fin de ligne (avertissement compris) se montre
+			// d'abord : ce premier `Entrée` n'enregistre pas, le suivant le fera.
+			const hidden =
+				!revealAll &&
+				result !== null &&
+				visibleDiagnostics(line, result.diagnostics, false).length < result.diagnostics.length;
 			revealAll = true;
-			if (!result?.can_save) return;
+			if (!result?.can_save || hidden) return;
 		}
 		saving = true;
 		try {

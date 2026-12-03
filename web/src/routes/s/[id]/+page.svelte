@@ -22,6 +22,20 @@
 	let pageError = $state('');
 	let handLine: HandLine;
 
+	// Le composant est réutilisé d'une session à l'autre : repartir d'un écran vierge.
+	$effect(() => {
+		void data.session.id;
+		line = '';
+		editing = null;
+		help = false;
+		pageError = '';
+	});
+
+	// Ligne vidée : on ne modifie plus la main rappelée, `Entrée` créera une nouvelle main.
+	$effect(() => {
+		if (line.trim() === '') editing = null;
+	});
+
 	async function refresh() {
 		try {
 			session = await getSession(session.id);
