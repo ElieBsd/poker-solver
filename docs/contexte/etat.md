@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (fin de la tâche 12). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (fin de la tâche 13). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -15,24 +15,19 @@ Dernière mise à jour : 2026-12-03 (fin de la tâche 12). Jalon en cours : 1.1 
 | 9 | Serveur : mains, tapis/passe, export | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 10 | Types partagés et module WebAssembly | Faite, relecture indépendante : corrections nécessaires (profil wasm ignoré, contrôle de fraîcheur en CI), faites au tour 1, seconde relecture propre |
 | 11 | Front : socle et sessions | Faite, relecture indépendante : approuvée, remarques mineures seulement |
-| 12 | Front : écran de saisie | Faite, relecture indépendante à venir |
-| 13 | Front : écran de résultat et parcours de bout en bout | à faire |
+| 12 | Front : écran de saisie | Faite, relecture indépendante : une correction nécessaire (avertissements masqués jamais vus), faite au tour 1, seconde relecture propre |
+| 13 | Front : écran de résultat et parcours de bout en bout | Faite, relecture indépendante à venir |
 | 14 | Déploiement, sauvegardes et recette | à faire |
 
 Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`.
 
 ## Reprendre ici
 
-Prochaine étape : la tâche 13 (front : écran de résultat, parcours de bout en bout). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Prochaine étape : la tâche 14 (déploiement, sauvegardes, recette). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
 
-- **Tâche 11 et suivantes (libellé).** Indifférence de `BbVsJam` : « PAYER ou PASSER (indifférent) » (extension du plan à la spec § 7.3, qui ne cite que « TAPIS ou PASSER » pour `SbOpen`). `best` liste simplement les deux actions.
-- **Tâche 13 (grille).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent.
+- **Grille (écran de résultat).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent (sans effet au jalon 1.1 : la grille ne s'affiche que jusqu'à 12 bb).
 - **Tâche 14.** Le module WebAssembly (`web/src/lib/engine-pkg/`, non versionné) doit être construit par `scripts/build-wasm.sh` avant `vite build` : à brancher dans le Dockerfile. `npm test` en a aussi besoin (les tests chargent le vrai module).
-- **Tâche 13 (libellés).** `web/src/lib/labels.ts` porte `ACTION_LABEL` (déjà complet : jam, fold, call, check, limp, raise, bet), `QUALITY_LABEL` (badges de la spec § 7.2) et `bestLabel` : `result.ts` doit les réutiliser (ou les réexporter). `describe.ts` exporte aussi `cardText` (« Kh » → « K♥ »).
-- **Tâche 13 (routes et repères).** `Entrée` sur ligne vide et les lignes de la liste mènent à `/s/{id}/h/{hid}` (route à créer). `data-testid` posés : `hand-row` (lignes de la liste), `ribbon`. L'écran de résultat revient à la saisie par `Échap` (`/s/{id}`).
-- **Tâche 13 (e2e, main A).** La forme canonique garde les entêtes tapés : `v4150v9800basjd…cg` donne `b v4150 v9800 AsJd 450 f c / Kh7s2d x 350 c / 9s x x / Jc 900 c g` (vérifié par l'API le 2026-12-03). L'attente du brief (`toContainText('b AsJd 450 f c / …')`) échouera : viser `AsJd 450 f c / Kh7s2d x 350 c / 9s x x / Jc 900 c g`.
 - **Limite connue (écran de saisie, mode modification).** La ligne rappelée par `↑` est analysée côté front avec un contexte reconstruit depuis l'enregistrement de la main ; si l'utilisateur retire un entête (`m`, `v`, `n`, position), la relecture peut différer de ce que le serveur calculera avec `ctx_json`, et le front peut bloquer une ligne que le serveur accepterait. Correction propre : exposer `ctx` dans `HandView` (Rust, `gen-types.sh`), puis l'utiliser dans `+page.svelte` (voir decisions.md).
-- **Tâche 13, e2e Playwright.** Lancer `cargo run -p server` depuis la racine du dépôt (`WEB_DIR=web/build` est relatif).
 - **Tâche 14.** Passer `GIT_HASH` en argument de build Docker (`build.rs` n'a pas `.git` dans l'image), sinon la version affiche `+unknown`.
 - **Tâche 14.** L'image est construite pour `linux/amd64` sur ce poste arm64, donc en émulation. Docker est fourni ici par colima (`colima start --vm-type vz --vz-rosetta`), avec les CLI `docker`, `docker-compose` et `docker-buildx` installées par Homebrew.
 
@@ -164,6 +159,16 @@ Crate `crates/engine-wasm` (`parse_line(ctx_json, line) -> String`, `engine_vers
 - `npm run check` : 0 erreur, 0 avertissement ; `npm run build` : le `.wasm` (165 523 octets) est émis dans `build/_app/immutable/assets/`.
 - Serveur release (`AUTH_MODE=dev DATABASE_URL=sqlite::memory: WEB_DIR=web/build`, tué ensuite), à `curl` seulement : `/s/1` rend `index.html` ; le `.wasm` est servi en `application/wasm` ; session à 3 joueurs + main A (`v4150v9800basjd…cg`) : tapis 8 200 / 4 050 / 8 100, résumé `NoReference` ; `s aj a` : 422 « Précise s (assorties) ou o (dépareillées) » ; brouillon accepté ; session HU + `v8000 s k9s a` : `best ["jam"]`, EV perdue 0, `ApproxModel` (le résumé affiché sera « Tapis · EV perdue 0,00 bb · ≈ Approché (modèle tapis/passe) », testé dans `describe.test.ts`).
 - Vérification du contrôleur dans un navigateur (2026-12-03) : main A tapée en 32 caractères, bandeau de relecture conforme aux formats du plan, tapis 8 200 / 4 050 / 8 100, « Pas de référence » dans la liste ; `basjd4` n'affiche aucune erreur, puis soulignement sous « 4 » et « La relance doit dépasser 200 » après une espace ; main B : « Tapis · EV perdue 0,00 bb · ≈ Approché (modèle tapis/passe) » ; `Entrée` sur ligne vide affiche pour l'instant l'erreur SvelteKit `navigation_route_missing`, jusqu'à ce que la tâche 13 crée la route de résultat.
-- Relecture indépendante, tour 1 (corrigé) : un avertissement masqué sur un montant final n'était jamais vu sur une ligne enregistrable (le premier `Entrée` le révèle désormais sans enregistrer) ; le mode modification survivait à une ligne vidée (il prend fin) ; l'état local survivait au passage d'une session à l'autre (remis à zéro). Tests ajoutés : `HandLine` (2) et `src/routes/s/[id]/page.test.ts` (3, API simulée par `vi.mock`).
-- Reste : rien pour la tâche. La route `/s/{id}/h/{hid}` (ouverte par `Entrée` sur ligne vide et par la liste) vient à la tâche 13.
+- Relecture indépendante : une correction nécessaire, faite au tour 1 avec trois remarques mineures, seconde relecture propre. Tour 1 (corrigé) : un avertissement masqué sur un montant final n'était jamais vu sur une ligne enregistrable (le premier `Entrée` le révèle désormais sans enregistrer) ; le mode modification survivait à une ligne vidée (il prend fin) ; l'état local survivait au passage d'une session à l'autre (remis à zéro). Tests ajoutés : `HandLine` (2) et `src/routes/s/[id]/page.test.ts` (3, API simulée par `vi.mock`).
+- Reste : rien pour la tâche (la route de résultat est venue à la tâche 13). Remarque mineure laissée : le cas exact `s k9s 9000` sans espace n'est pas testé (même chemin que `basjd300`).
+
+## Tâche 13 : faite
+
+Écran de résultat `/s/[id]/h/[hid]` (`+page.ts` charge main, session et, si une décision relève du modèle, `GET /api/pushfold`), `result.ts` (coup recommandé, verdict, badge, grille, part de range), composants `Badge`, `EvTable`, `RangeGrid` ; `fmtBbFixed`, `fmtTinyBb` dans `format.ts` ; Playwright (`playwright.config.ts`, `e2e/parcours.spec.ts`, script `npm run e2e`) ; étapes CI. Vérifié le 2026-12-03 (MacBook Apple M2, Node 26.13, Playwright 1.65.2, Chromium headless 159) :
+- Rouge : `npx vitest run src/lib/result.test.ts` sans `result.ts` : `Failed to resolve import "./result"`. Vert : `npm test` 74 tests (9 fichiers, dont `result.test.ts` 15, `format.test.ts` 8 (2 nouveaux) et la page de résultat 5 : main B, `G` et survol, `Échap`/`↑`/`↓`, main A sans référence avec `←`/`→`, main sans décision et brouillon).
+- `npm run check` : 0 erreur, 0 avertissement ; `npm run build` ; `npm run e2e` : 2 tests verts (le serveur release est compilé et lancé par Playwright sur `127.0.0.1:18080`, puis arrêté : aucun processus restant, contrôlé par `lsof`).
+- Critères de la spec § 12 : point 1 (main B) vérifié de bout en bout : résumé dans la liste, puis « TAPIS », +0,56 bb, −0,50 bb, EV perdue 0,00 bb, badge « Approché », case K9s encadrée ; `Échap` rend la ligne de saisie avec le focus. Mesure de `Entrée` à l'apparition du résumé (2026-12-03, MacBook Apple M2, serveur release, cache froid, donc résolution S = 9 comprise) : 190 ms au premier lancement, 78 à 84 ms ensuite (quatre lancements) (cible < 1 s ; le test exige < 3 s depuis la première frappe). Point 2 (main A) vérifié : ligne de 32 caractères + `Entrée`, forme canonique `b AsJd 450 f c / Kh7s2d x 350 c / 9s x x / Jc 900 c g`, tapis 8 200 / 4 050 / 8 100, « Pas de référence » (tapis de Léa et Marc posés par `PATCH`, voir decisions.md). Point 3 (valeurs du § 6.4) : vérifié aux tâches 3 et 6 (`cargo test -p engine pushfold --release`), code Rust non modifié ici.
+- Contrôle visuel (captures Playwright, 2026-12-03) : main B (grille de tapis, détail K9s, `G` → range de call adverse, survol AA), main A (raison, badge, relecture des quatre streets, pas de grille).
+- CI : `npx playwright install --with-deps chromium` et `npm run e2e` ajoutés au job `web`, NON exécutés (aucun push possible).
+- Reste : rien pour la tâche.
 

@@ -8,3 +8,5 @@ data/external/
 .superpowers/
 
 web/.svelte-kit/
+web/test-results/
+web/playwright-report/

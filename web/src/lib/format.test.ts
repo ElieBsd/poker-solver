@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import { fmtBb, fmtChips, fmtEv, fmtEvLoss, fmtPct, parseLevels } from './format';
+import {
+	fmtBb,
+	fmtBbFixed,
+	fmtChips,
+	fmtEv,
+	fmtEvLoss,
+	fmtPct,
+	fmtTinyBb,
+	parseLevels
+} from './format';
 
 const NNBSP = ' ';
 const MINUS = '−';
@@ -27,6 +36,17 @@ describe('format', () => {
 		expect(fmtEvLoss(1.0576)).toBe('1,06 bb');
 		expect(fmtEvLoss(-0.000001)).toBe('0,00 bb');
 		expect(fmtEvLoss(1234.5)).toBe(`1${NNBSP}234,50 bb`);
+	});
+	test('bb at fixed precision: trailing zeros kept', () => {
+		expect(fmtBbFixed(9)).toBe('9,0 bb');
+		expect(fmtBbFixed(20.75)).toBe('20,8 bb');
+		expect(fmtBbFixed(1234)).toBe(`1${NNBSP}234,0 bb`);
+	});
+	test('tiny bb (exploitability): power of ten', () => {
+		expect(fmtTinyBb(9.738407785557512e-8)).toBe('9,7 × 10⁻⁸ bb');
+		expect(fmtTinyBb(1.2e-10)).toBe('1,2 × 10⁻¹⁰ bb');
+		expect(fmtTinyBb(0)).toBe('0 bb');
+		expect(fmtTinyBb(0.0042)).toBe('0,0042 bb');
 	});
 	test('pct', () => {
 		expect(fmtPct(0.35)).toBe(`35${NNBSP}%`);

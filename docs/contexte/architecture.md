@@ -1,6 +1,6 @@
 # Architecture
 
-État au 2026-12-03 (tâche 12) : crates `engine`, `xtask`, `server` et `engine-wasm`.
+État au 2026-12-03 (tâche 13) : crates `engine`, `xtask`, `server` et `engine-wasm`.
 
 ## `engine::cards`
 `Card(u8)`, `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur s, h, d, c = 0..3). Sérialisé en chaîne (« As »).
@@ -53,3 +53,7 @@ Types TypeScript : `#[cfg_attr(feature = "ts", derive(TS), ts(export))]` sur les
 
 ### Écran de saisie (tâche 12)
 `/s/[id]` : `+page.ts` charge en parallèle la session (`getSession`) et le module wasm (`initEngine`, une fois par onglet) ; la page tient `session` (relue après chaque enregistrement ou changement de niveau), la ligne, le mode modification et l'aide. `HandLine` appelle `parseLine(ctx, line)` à chaque changement et dérive tout de ce seul résultat : forme canonique, diagnostics visibles (`line.ts`), relecture (`describe.reviewLines` sur `record`) et guide (`describe.guideText` sur `expect`). `record` contient déjà les passes implicites de fin de ligne : la relecture les masque, le guide lit `expect` (calculé avant complétion). Invariant : rien de ce qui est affiché pendant la frappe ne vient de l'analyse ; les résumés de la liste ne portent que sur des mains enregistrées (`HandSummary.headline`, calculé par le serveur). `HandLine` reçoit `submit` (POST ou PUT selon le mode, puis rechargement) et lève `ApiFailure` en cas de refus : un 422 affiche les diagnostics du serveur et garde la ligne. Raccourcis : `keys.ts` les décode, `HandLine` traite enregistrement, brouillon, chiffres et `Échap`, et transmet le reste à la page (`onshortcut`).
+
+### Écran de résultat (tâche 13)
+`/s/[id]/h/[hid]` : `+page.ts` charge en parallèle la main (`getHand`) et la session (pour N), puis la solution complète (`getPushFold(stack_bb, sb_post_bb)` d'une décision qui a un `node`) ; rien n'est recalculé côté navigateur : EV, fréquences de la main du héros, coup recommandé et EV perdue viennent de `DecisionAnalysis` (serveur), la grille et la part de range de `PushFoldSolution` (même cache serveur, clé arrondie à 0,01 bb). `result.ts` : fonctions pures (textes, `gridCells`, `rangeShare` pondérée par les combos 6/4/12 sur 1 326). Côté affiché : SB → `jam`/`ev_jam`/`ev_fold_sb`, BB → `call`/`ev_call`/`ev_fold_bb` ; le héros est la SB en `SbOpen`, la BB en `BbVsJam`. Les touches passent par `svelte:window` ; le composant est réutilisé d'une main à l'autre (`↑`/`↓`), d'où la remise à zéro de la décision et du côté sur `hand.id`.
+Parcours de bout en bout : `web/e2e/` (Playwright), contre le binaire release qui sert `web/build` ; vitest n'inclut que `src/**/*.test.ts`.

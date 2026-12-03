@@ -28,6 +28,42 @@ export function fmtBb(x: number, digits = 2): string {
 	return `${x < 0 && rounded ? MINUS : ''}${s} bb`;
 }
 
+/** Toujours `digits` décimales : 9 → « 9,0 bb » (tapis effectif de l'écran de résultat). */
+export function fmtBbFixed(x: number, digits = 1): string {
+	const s = fixed(Math.abs(x), digits);
+	const zero = /^[0,]+$/.test(s);
+	return `${x < 0 && !zero ? MINUS : ''}${s} bb`;
+}
+
+const SUPERSCRIPT: Record<string, string> = {
+	'-': '⁻',
+	'0': '⁰',
+	'1': '¹',
+	'2': '²',
+	'3': '³',
+	'4': '⁴',
+	'5': '⁵',
+	'6': '⁶',
+	'7': '⁷',
+	'8': '⁸',
+	'9': '⁹'
+};
+
+/**
+ * Petite quantité positive (exploitabilité) : « 9,7 × 10⁻⁸ bb » sous 0,001 bb, sinon quatre
+ * décimales au plus (« 0,0042 bb ») ; « 0 bb » pour zéro.
+ */
+export function fmtTinyBb(x: number): string {
+	if (x === 0) return '0 bb';
+	if (Math.abs(x) >= 0.001) return fmtBb(x, 4);
+	const [mantissa, exponent] = x.toExponential(1).split('e');
+	const exp = String(Number(exponent))
+		.split('')
+		.map((c) => SUPERSCRIPT[c])
+		.join('');
+	return `${mantissa.replace('-', MINUS).replace('.', ',')} × 10${exp} bb`;
+}
+
 /** EV signée, deux décimales : « +0,56 bb », « −0,50 bb », « 0,00 bb » (sans signe si arrondi à zéro). */
 export function fmtEv(x: number): string {
 	const s = fixed(Math.abs(x), 2);

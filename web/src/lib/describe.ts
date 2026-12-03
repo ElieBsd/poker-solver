@@ -8,7 +8,7 @@ import type { HandSummary } from '#lib/types/HandSummary.ts';
 import type { SessionCtx } from '#lib/types/SessionCtx.ts';
 import type { Street } from '#lib/types/Street.ts';
 
-const STREET_LABEL: Record<Street, string> = {
+export const STREET_LABEL: Record<Street, string> = {
 	Preflop: 'Préflop',
 	Flop: 'Flop',
 	Turn: 'Turn',
@@ -23,7 +23,7 @@ export function cardText(card: string): string {
 }
 
 /** À 2 joueurs, le bouton est la petite blinde. */
-function positionLabel(rec: HandRecord, seat: number): string {
+export function positionLabel(rec: HandRecord, seat: number): string {
 	const n = rec.players.length;
 	const offset = (seat - rec.button + n) % n;
 	if (n === 2) return offset === 0 ? 'SB' : 'BB';

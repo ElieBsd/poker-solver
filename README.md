@@ -57,6 +57,12 @@ cd web && npm ci && npm run dev
 
 Pour servir l'interface construite par le serveur : `npm run build` dans `web/`, puis lancer le serveur avec `WEB_DIR=web/build`.
 
+Tests de bout en bout (dans `web/`, Chromium installé une fois par `npx playwright install chromium`) :
+
+```bash
+npm run build && npm run e2e
+```
+
 <br>
 
 <div align="center">
