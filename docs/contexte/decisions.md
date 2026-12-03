@@ -36,3 +36,10 @@ Format : date, quoi, pourquoi.
   - Couleurs supposées : recherche conjointe, combos du héros dans l'ordre de `class_combos` (s, h, d, c, carte haute d'abord) puis flop abrégé dans l'ordre lexicographique, en évitant toutes les cartes tapées. Sans affectation possible : erreur `carte_double` sur le jeton abrégé, `{carte}` étant l'abréviation (« Carte déjà utilisée : AA »).
   - `StreetRecord.board` ne contient que les cartes nouvelles de la street. `saw_flop_3way` = 3 joueurs non couchés à la clôture du préflop (y compris quand le flop n'est pas tapé, ex. tapis à 3 sans board).
   - `start`/`end` sont des indices de caractères Unicode (pas d'octets). En JavaScript (UTF-16) ils coïncident sauf pour les caractères hors plan de base (emoji), sans conséquence ici.
+- 2026-12-03 (tâche 6) : analyse d'une main.
+  - Tapis de la SB (arbitrage du contrôleur) : première action non passée de la SB avec `to >= min(tapis de départ)` en jetons (couvre `AllIn`, une relance qui couvre le tapis effectif, et le call normalisé d'un tapis qui ne peut pas relancer). Sinon S ≤ 1 serait classé « limp ».
+  - `S = min(tapis de départ) / bb` et `q = sb / bb` viennent de l'enregistrement (`sb`, `bb` tiennent compte d'un éventuel changement de niveau saisi). Un seul appel au solveur par main au plus.
+  - Si le solveur renvoie `PushFoldError` : `NoReference` avec la raison « Situation préflop hors du modèle tapis/passe (jalon 1.2). », `node = None`, sans panique. Pas atteignable depuis une main valide (voir pieges.md).
+  - Au-delà de 12 bb le solveur n'est pas appelé ; `node`, `stack_bb` et `sb_post_bb` restent renseignés, `actions` et `best` sont vides.
+  - `best_actions` : actions à moins de 0,01 bb (strict) du maximum, meilleure en tête. `ev_loss_bb` n'est jamais arrondi ni mis à zéro sous 0,01 : le libellé « Meilleur coup » relève de l'affichage.
+  - `played` hors nœud : `raise` / `bet` (selon qu'une relance ou un tapis a déjà ouvert la street ; toute relance préflop est `raise`), `jam` pour un `AllIn` hors du nœud SbOpen.

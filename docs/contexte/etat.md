@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-11-30 (fin de la tâche 5). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (fin de la tâche 6). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -9,30 +9,33 @@ Dernière mise à jour : 2026-11-30 (fin de la tâche 5). Jalon en cours : 1.1 �
 | 3 | Solveur tapis/passe heads-up | Faite, relecture indépendante : approuvée après correction (arrêt à 1e-7 bb) |
 | 4 | Moteur de règles | Faite, relecture indépendante : approuvée, remarques mineures (trois corrigées à la tâche 5) |
 | 5 | Notation de saisie | Faite, relecture indépendante : approuvée, corrections de relecture faites |
-| 6 | Voir le plan | à faire |
-| 7 | Voir le plan | à faire |
-| 8 | Voir le plan | à faire |
-| 9 | Voir le plan | à faire |
-| 10 | Voir le plan | à faire |
-| 11 | Voir le plan | à faire |
-| 12 | Voir le plan | à faire |
-| 13 | Voir le plan | à faire |
-| 14 | Voir le plan | à faire |
+| 6 | Analyse d'une main | Faite, relecture indépendante à venir |
+| 7 | Serveur : socle, base, authentification | à faire |
+| 8 | Serveur : sessions | à faire |
+| 9 | Serveur : mains, tapis/passe, export | à faire |
+| 10 | Types partagés et module WebAssembly | à faire |
+| 11 | Front : socle et sessions | à faire |
+| 12 | Front : écran de saisie | à faire |
+| 13 | Front : écran de résultat et parcours de bout en bout | à faire |
+| 14 | Déploiement, sauvegardes et recette | à faire |
 
 Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`.
 
 ## Reprendre ici
 
-L'implémentation s'est arrêtée volontairement après la tâche 5, à la demande de l'utilisateur. Prochaine étape : la tâche 6 (analyse d'une main). Consignes à porter dans les tâches suivantes, issues des relectures :
+Prochaine étape : la tâche 7 (serveur, socle). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
 
-- **Tâche 6, détection du tapis de la SB.** `rules` normalise en `Call` un `AllIn`/`RaiseTo` qui ne peut pas relancer (SB à tapis pour moins que la BB, ou BB déjà postée à tapis). Dans `analyse_hand`, il faut donc compter comme « jam » de la SB, en heads-up préflop : sa première action si elle la met à tapis (tapis restant 0), ou un call quand la BB est déjà à tapis. Sinon, le cas S ≤ 1 de la spec § 6.1 serait classé « limp », hors modèle.
 - **Tâche 7, `ENGINE_VERSION` (build.rs).** Le hash Git doit avoir un repli quand `.git` est absent, par exemple au build Docker, sinon l'image ne se construit pas.
+- **Tâche 9 (cache).** Implémenter `PushFoldSource` pour le cache de solutions du serveur (`impl PushFoldSource for &SolverCache` ou équivalent) ; `analyse_hand` l'appelle au plus une fois par main.
+- **Tâches 8 à 10 (types partagés).** Les modèles serveur que le front consomme dérivent des types TypeScript (ts-rs) : prévoir une dépendance ou feature `ts` dans le crate serveur.
+- **Tâche 11 et suivantes (libellé).** Indifférence de `BbVsJam` : « PAYER ou PASSER (indifférent) » (extension du plan à la spec § 7.3, qui ne cite que « TAPIS ou PASSER » pour `SbOpen`). `best` liste simplement les deux actions.
 - **Tâche 9.** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seul le champ `exploitability_bb` le révèle.
+- **Tâche 12 (relecture).** Les formats du plan (par exemple « pot 1 700 (8,5 bb) » affiché à la river) priment sur la maquette schématique de la spec § 10.2.
 - **Tâche 12.** Pendant la frappe d'un montant, des préfixes comme `4` ou `45` déclenchent `relance_trop_petite`. N'afficher un diagnostic dont la plage finit en fin de ligne sur un nombre qu'après un séparateur ou `Entrée` (voir pieges.md).
 - **Tâche 13, e2e Playwright.** Lancer `cargo run -p server` depuis la racine du dépôt (`WEB_DIR=web/build` est relatif).
 - **Tâche 14.** L'image est construite pour `linux/amd64` sur ce poste arm64, donc en émulation. Docker est fourni ici par colima (`colima start --vm-type vz --vz-rosetta`), avec les CLI `docker`, `docker-compose` et `docker-buildx` installées par Homebrew.
 
-Outillage du poste (2026-11-30, MacBook Apple M2) : rustup et Rust 1.100.1 avec la cible wasm32, dans `~/.cargo/bin` (hors PATH, voir CLAUDE.md) ; wasm-pack 0.15.1 (`cargo install`) ; Node 26.13, npm 11.20 ; Docker 29 via colima 0.10.3.
+Outillage du poste (2026-11-30, MacBook Apple M2) : rustup et Rust 1.100.1 avec la cible wasm32, dans `~/.cargo/bin` (désormais dans le PATH, voir CLAUDE.md) ; wasm-pack 0.15.1 (`cargo install`) ; Node 26.13, npm 11.20 ; Docker 29 via colima 0.10.3.
 
 ## Tâche 1 : faite
 
@@ -98,3 +101,9 @@ Les temps de 12 et 15 bb sont bruités (passage unique). Le plafond n'est jamais
 - Relecture indépendante : approuvée. Le relecteur a passé 1,1 million de lignes au fuzz : aucune panique, et l'aller-retour par la forme canonique tient. Corrections demandées et faites (voir `decisions.md`) : séparateurs ignorés à l'intérieur des jetons de cartes et d'entête (spec § 5.1), résultat refusé quand le héros est couché (`expect == Done` à un abattage sans lui), `truncated` limité aux décisions d'enchère non tapées. Le contrôleur a ratifié les codes `montant_invalide`/`contexte_invalide` et l'abattage anticipé après un tapis.
 - Reste : rien pour la tâche.
 
+## Tâche 6 : faite
+
+`engine::analysis::analyse_hand` (feature `solver`). Vérifié le 2026-12-03 (MacBook Apple M2) :
+- `cargo test -p engine analysis` : 19 tests verts (les 14 du brief, plus S ≤ 1 : SB à tapis pour une grosse blinde entière ou moins, BB à tapis après sa blinde, source qui refuse, sérialisation JSON).
+- `cargo test --workspace --release` : 98 verts, 1 ignoré (`timing`). `cargo test -p engine --no-default-features` : 72 verts. clippy `--all-targets -D warnings` (avec et sans feature) et `fmt --check` propres.
+- Reste : relecture indépendante.

@@ -1,6 +1,6 @@
 # Architecture
 
-État au 2026-11-30 (tâche 5) : crates `engine` et `xtask`.
+État au 2026-12-03 (tâche 6) : crates `engine` et `xtask`.
 
 ## `engine::cards`
 `Card(u8)`, `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur s, h, d, c = 0..3). Sérialisé en chaîne (« As »).
@@ -19,6 +19,9 @@
 `HandState::new(HandSetup)` poste les blindes puis l'état avance par `apply(Action)` (phase `Betting { seat }`) et `deal()` (phase `Board { street, cards }` : street à venir et nombre de cartes) jusqu'à `Showdown` ou `Finished` (tous couchés sauf un). Le moteur ne connaît pas les cartes : c'est l'appelant (notation, tâche 5) qui les lit et appelle `deal()`.
 État interne : tapis, engagé sur la street et sur la main, couchés, « doit encore parler », mise courante, taille de la dernière relance complète. Un joueur à tapis a un tapis nul. Le tour se clôt quand tous ceux qui ont des jetons ont parlé et égalisé, ou dès qu'au plus un joueur a des jetons et n'a rien à payer : les streets suivantes passent alors directement de `Board` en `Board` puis `Showdown`. À chaque clôture, la mise non suivie (plus grosse contribution moins la deuxième) est rendue.
 `pots()` découpe les contributions par paliers des joueurs à tapis non couchés ; un joueur qui a encore des jetons est éligible à tous les pots. Invariant testé par propriété : `somme(stacks) + pot() == somme des tapis de départ`.
+
+## `engine::analysis` (feature `solver`)
+`analyse_hand(&HandRecord, &mut dyn PushFoldSource) -> Vec<DecisionAnalysis>` : une entrée par action du héros (implicites comprises), dans l'ordre. Deux nœuds couverts : `SbOpen` (héros SB, première action, heads-up) et `BbVsJam` (héros BB, deuxième action préflop, SB ayant fait tapis). Tout le reste est `NoReference` avec la raison de la spec § 7.2 (3 joueurs, postflop, autre nœud préflop, tapis effectif > 12 bb, solveur hors domaine). Qualité : `Exact` si S ≤ 7, sinon `ApproxModel` jusqu'à 12. `PushFoldSource` est le point d'injection du cache de solutions du serveur ; `DirectSolver` résout à chaque appel. Les types produits dérivent serde (le serveur les stocke en JSON).
 
 ## `engine::notation` (sans feature)
 `parse_line(&SessionCtx, ligne) -> ParseResult`, appelée à chaque frappe (navigateur, tâche 10) et à l'enregistrement (serveur). Un `Parser` lit la ligne en minuscules (`to_ascii_lowercase`, pour garder les indices de caractères) jeton par jeton ; à l'intérieur d'un jeton de carte ou d'entête, les séparateurs sont sautés (`next_sig`), alors qu'ils terminent un nombre. Trois étapes : entête (`b s g m v n`, jusqu'au premier autre caractère, puis `HandState::new`), cartes du héros, jeu ; en jeu, c'est la phase du `HandState` (plus les drapeaux d'abattage) qui choisit le lecteur : action, board ou abattage. Les montants `p` lisent `current_bet()`/`street_bets()`. Les cartes explicites sont contrôlées au fil de l'eau ; les formes abrégées (`ajo`, `k72r`) ne sont résolues qu'en fin de ligne, en évitant toutes les cartes tapées. Fin de ligne : `expect` est calculé AVANT la complétion implicite (passes), puis l'enregistrement est construit. La forme canonique est reconstruite à partir des jetons lus (segments par street), jamais à partir du texte.
