@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (fin de la tâche 13). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (arrêt après la tâche 13, tâche 14 à faire). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -23,7 +23,12 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Prochaine étape : la tâche 14 (déploiement, sauvegardes, recette). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Arrêt volontaire le 2026-12-03 après la tâche 13, à la demande de l'utilisateur (un entraînement de réseau de neurones occupait le poste). Prochaine étape : la tâche 14 (déploiement, sauvegardes, recette), puis la revue finale de toute la branche (tâches 6 à 14), qui n'a pas encore été faite. Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+
+- **Tâche 14, brouillons.** Une première tentative a été interrompue avant tout test : ses brouillons non relus (`.dockerignore`, `deploy/`, `.github/workflows/image.yml`, `docs/mesures-saisie.md`) sont rangés hors du dépôt, dans `.superpowers/sdd/2026-11-30-jalon-1-1-tapis-courts/task-14-partial/` (ignoré par git). Les reprendre ou repartir de zéro ; rien n'en a été vérifié. Les images `rust:1.100-bookworm`, `node:24-bookworm-slim` et `litestream/litestream:0.5.18` sont déjà téléchargées dans colima.
+- **Tâche 14, ressources.** Lancer les builds Docker quand le poste est libre (MacBook Apple M2, 8 Go de RAM ; VM colima à 4 CPU / 6 Gio). Le build `linux/amd64` sous Rosetta est le plus lourd : s'il faut l'éviter, le confier au workflow `image.yml` au premier push et ne valider en local que le build natif arm64 (option `CARGO_BUILD_JOBS` pour limiter la charge).
+- **Revue finale, remarques mineures différées** (relectures des tâches 6 à 13, à trier) : tests manquants dans `analysis.rs` (BB face à une relance non-tapis `g k2s 1200 c`, deuxième décision de la SB `s k9s c 1600 c`, relance non-tapis de la SB `s k9s 1200`) et condition `is_sb_first` dupliquée ; `fmt_bb_fr` affiche « Tapis effectif de 12 bb : au-delà de 12 bb » pour 12 < S < 12,05 ; `build.rs` : `rerun-if-changed` inopérant en worktree ou avec des refs compactées ; pas de test d'`open_db` sur fichier (WAL) ; login Tailscale comparé en respectant la casse ; contexte de session lu hors de la transaction à l'enregistrement d'une main (PATCH ou double POST concurrents) et pas d'index UNIQUE sur `hands(session_id, seq)` ; réponse 422 sans `expect` pour une ligne tronquée ; tests manquants : `PUT {draft: true}` sur la dernière main, `delete_cascades` ne prouve rien sur la table `decisions` ; modifier la dernière main repart de l'état courant (un `n…` retiré ne restaure pas le niveau) ; `cargo install wasm-pack` lent en CI ; formulaire de session : `getByLabel` exact, message générique si la navigation échoue après création ; cases de la grille non atteignables au clavier ; aucune étape CI n'a encore tourné (pas de push).
+- **Tâche 14, Docker sur ce poste.** Les sous-commandes `docker buildx` et `docker compose` ne sont pas reliées au CLI : utiliser les binaires `/opt/homebrew/bin/docker-buildx` et `/opt/homebrew/bin/docker-compose` (ou, si l'utilisateur le souhaite, ajouter `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]` à `~/.docker/config.json`). Démarrer colima (`colima start --vm-type vz --vz-rosetta`) seulement pour cette tâche et l'arrêter (`colima stop`) dès qu'on s'arrête.
 
 - **Grille (écran de résultat).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent (sans effet au jalon 1.1 : la grille ne s'affiche que jusqu'à 12 bb).
 - **Tâche 14.** Le module WebAssembly (`web/src/lib/engine-pkg/`, non versionné) doit être construit par `scripts/build-wasm.sh` avant `vite build` : à brancher dans le Dockerfile. `npm test` en a aussi besoin (les tests chargent le vrai module).
