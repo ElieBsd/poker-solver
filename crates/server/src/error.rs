@@ -27,3 +27,10 @@ impl IntoResponse for ApiError {
             .into_response()
     }
 }
+
+/// Permet `?` sur une `ApiError` dans un handler qui renvoie `Result<_, Response>`.
+impl From<ApiError> for Response {
+    fn from(e: ApiError) -> Response {
+        e.into_response()
+    }
+}

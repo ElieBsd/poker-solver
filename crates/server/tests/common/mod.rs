@@ -21,7 +21,7 @@ pub async fn spawn(auth: AuthMode, allowed: &[&str]) -> TestApp {
     let state = AppState {
         db,
         config: Arc::new(config),
-        solver: Arc::new(SolverCache),
+        solver: Arc::new(SolverCache::new()),
     };
     TestApp {
         app: build_app(state),

@@ -1,6 +1,6 @@
 # Architecture
 
-État au 2026-12-03 (tâche 8) : crates `engine`, `xtask` et `server`.
+État au 2026-12-03 (tâche 9) : crates `engine`, `xtask` et `server`.
 
 ## `engine::cards`
 `Card(u8)`, `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur s, h, d, c = 0..3). Sérialisé en chaîne (« As »).
@@ -31,9 +31,15 @@
 
 ## `server` (binaire axum, tâche 7)
 `build_app(AppState) -> Router` : `/api` = `/health` public + routes protégées (middleware `auth::require_login` posé sur le sous-routeur, repli JSON 404 inclus, donc une route `/api` inconnue sans en-tête répond 401 et non 404) ; tout le reste tombe sur `ServeDir(WEB_DIR)` avec repli sur `index.html`. `AppState { db, config, solver }`. Mode `Dev` : pas de contrôle. Erreurs : `ApiError` rend `{"error": message}`.
-`open_db` : pool à UNE connexion (WAL, `foreign_keys`, migrations `migrations/*.sql` embarquées par `sqlx::migrate!`). Les requêtes de lecture passent donc aussi par cette connexion ; acceptable à cette échelle, à revoir si les analyses la bloquent.
+`open_db` : pool à UNE connexion (WAL, `foreign_keys`, migrations `migrations/*.sql` embarquées par `sqlx::migrate!`). Les lectures passent aussi par cette connexion : un handler ne doit jamais en demander une seconde tant qu'il en tient une (transaction comprise), sous peine de s'attendre lui-même. Les fonctions de lecture prennent donc `&mut SqliteConnection` (connexion ou transaction) et non le pool.
 `ENGINE_VERSION` = `CARGO_PKG_VERSION+hash` ; `build.rs` prend `GIT_HASH` (env), sinon `git rev-parse --short HEAD`, sinon `unknown`, et ne fait jamais échouer la build. En Docker (tâche 14) : passer `GIT_HASH` en argument de build.
 
 ### Sessions (tâche 8)
-`routes/sessions.rs` : `list`, `create`, `get`, `patch`. Une seule fonction, `load_view`, convertit les lignes `sessions` + `hands` en `SessionView` ; `create` et `patch` écrivent puis relisent par elle, de sorte que la réponse est exactement ce que `GET` renverra. Les colonnes `*_json` portent les types du moteur (`Level`, `Vec<u32>`, …) et `SessionView.ctx` est directement un `engine::notation::SessionCtx` (prêt pour `parse_line`). `ApiJson<T>` remplace `Json<T>` en entrée pour rendre les rejets de corps en `{"error": …}`. `models.rs` : types d'API, dérivés serde ; `HandSummary.headline` reste `None` jusqu'à la tâche 9.
+`routes/sessions.rs` : `list`, `create`, `get`, `patch`. Une seule fonction, `load_view`, convertit les lignes `sessions` + `hands` en `SessionView` ; `create` et `patch` écrivent puis relisent par elle, de sorte que la réponse est exactement ce que `GET` renverra. Les colonnes `*_json` portent les types du moteur (`Level`, `Vec<u32>`, …) et `SessionView.ctx` est directement un `engine::notation::SessionCtx` (prêt pour `parse_line`). `ApiJson<T>` remplace `Json<T>` en entrée pour rendre les rejets de corps en `{"error": …}`. `models.rs` : types d'API, dérivés serde. `routes/mod.rs` : extracteurs `ApiJson` (corps, 422) et `ApiPath` (identifiant, 400) et conversions JSON communes. PATCH : transaction, colonnes demandées seulement.
 
+
+### Mains, tapis/passe, export (tâche 9)
+`routes/hands.rs` : `create` / `update` suivent toujours le même ordre : lecture courte du contexte (`sessions` pour une nouvelle main, `hands.ctx_json` pour une modification), `parse_line`, `analyse_hand` dans `spawn_blocking` (solveur derrière `&SolverCache`), puis UNE transaction qui relit ce qu'elle doit (`seq = max + 1`, « dernière main », état de session), écrit main et décisions, applique `session_state::next_state` et relit la `HandView` renvoyée. `ctx_json` et `notation` sont la source de vérité : une modification ré-analyse avec le contexte d'origine, jamais l'état courant. Les décisions sont des colonnes (migrations 0001 + 0002) reconverties en `DecisionAnalysis` par `decision_from_row` ; `load_headlines` en tire le résumé de chaque main pour `SessionView`. `delete` : cascade SQL vers `decisions`, état de session intact.
+`session_state::next_state` : fonction pure (niveau tapé s'il existe dans la session, tapis finaux ou tapis de départ « estimés », bouton suivant).
+`solver_cache::SolverCache` : `Mutex<HashMap<(S×100, q×10 000), Arc<PushFoldSolution>>>`, partagé par l'analyse (`impl PushFoldSource for &SolverCache`) et `GET /api/pushfold` (`routes/pushfold.rs`, aussi en `spawn_blocking`).
+`routes/export.rs` : relit tout (sessions, mains avec `notation` et `ctx`, décisions) en un `Export`.

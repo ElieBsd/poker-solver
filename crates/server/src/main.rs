@@ -14,7 +14,7 @@ async fn main() {
     let state = AppState {
         db,
         config: Arc::new(config),
-        solver: Arc::new(SolverCache),
+        solver: Arc::new(SolverCache::new()),
     };
     axum::serve(listener, build_app(state))
         .await

@@ -1,55 +1,17 @@
+use super::hands::load_headlines;
+use super::{ApiJson, ApiPath, from_json, internal, invalid, to_json};
 use crate::app::AppState;
 use crate::error::ApiError;
 use crate::models::{HandSummary, NewSession, SessionListItem, SessionPatch, SessionView};
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRequest, Path, Request, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use engine::notation::{Level, SessionCtx};
-use serde::de::DeserializeOwned;
-use sqlx::Row;
-
-/// Comme `Json`, mais un corps invalide donne un 422 `{"error": …}`.
-pub struct ApiJson<T>(pub T);
-
-impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for ApiJson<T> {
-    type Rejection = ApiError;
-
-    async fn from_request(req: Request, state: &S) -> Result<Self, ApiError> {
-        match Json::<T>::from_request(req, state).await {
-            Ok(Json(v)) => Ok(ApiJson(v)),
-            Err(e) => Err(rejection(e)),
-        }
-    }
-}
-
-fn rejection(e: JsonRejection) -> ApiError {
-    let status = match e {
-        JsonRejection::MissingJsonContentType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-        _ => StatusCode::UNPROCESSABLE_ENTITY,
-    };
-    ApiError::new(status, "Corps JSON invalide.")
-}
-
-fn invalid(message: &str) -> ApiError {
-    ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, message)
-}
-
-fn db_error(e: impl std::fmt::Display) -> ApiError {
-    eprintln!("erreur base : {e}");
-    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Erreur interne.")
-}
+use sqlx::sqlite::SqliteRow;
+use sqlx::{Row, SqliteConnection};
 
 fn not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "Session introuvable.")
-}
-
-fn to_json<T: serde::Serialize>(v: &T) -> Result<String, ApiError> {
-    serde_json::to_string(v).map_err(db_error)
-}
-
-fn from_json<T: DeserializeOwned>(s: &str) -> Result<T, ApiError> {
-    serde_json::from_str(s).map_err(db_error)
 }
 
 fn validate_name(name: &str) -> Result<String, ApiError> {
@@ -117,7 +79,7 @@ pub async fn list(State(state): State<AppState>) -> Result<Json<Vec<SessionListI
     )
     .fetch_all(&state.db)
     .await
-    .map_err(db_error)?;
+    .map_err(internal)?;
     let items = rows
         .iter()
         .map(|r| SessionListItem {
@@ -136,6 +98,7 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<SessionView>), ApiError> {
     let (name, players) = validate_new(&new)?;
     let stacks = vec![new.start_stack; players.len()];
+    let mut conn = state.db.acquire().await.map_err(internal)?;
     let id = sqlx::query(
         "INSERT INTO sessions (name, created_at, players_json, hero_index, levels_json, \
                                level_index, stacks_json, stacks_estimated_json, next_button) \
@@ -147,36 +110,39 @@ pub async fn create(
     .bind(to_json(&new.levels)?)
     .bind(to_json(&stacks)?)
     .bind(to_json(&vec![false; players.len()])?)
-    .execute(&state.db)
+    .execute(&mut *conn)
     .await
-    .map_err(db_error)?
+    .map_err(internal)?
     .last_insert_rowid();
-    let view = load_view(&state, id).await?.ok_or_else(not_found)?;
+    let view = load_view(&mut conn, id).await?.ok_or_else(not_found)?;
     Ok((StatusCode::CREATED, Json(view)))
 }
 
 pub async fn get(
     State(state): State<AppState>,
-    Path(id): Path<i64>,
+    ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<SessionView>, ApiError> {
-    load_view(&state, id).await?.map(Json).ok_or_else(not_found)
+    let mut conn = state.db.acquire().await.map_err(internal)?;
+    load_view(&mut conn, id)
+        .await?
+        .map(Json)
+        .ok_or_else(not_found)
 }
 
+/// Lecture, validation et écriture dans une transaction : seules les colonnes demandées sont
+/// écrites, de sorte qu'un PATCH ne réécrit pas un état de session modifié entre-temps par
+/// l'enregistrement d'une main.
 pub async fn patch(
     State(state): State<AppState>,
-    Path(id): Path<i64>,
+    ApiPath(id): ApiPath<i64>,
     ApiJson(patch): ApiJson<SessionPatch>,
 ) -> Result<Json<SessionView>, ApiError> {
-    let mut view = load_view(&state, id).await?.ok_or_else(not_found)?;
-    let mut estimated = view.stacks_estimated.clone();
-    let mut name = view.name.clone();
-    let ctx = &mut view.ctx;
-    if let Some(n) = &patch.name {
-        name = validate_name(n)?;
-    }
-    if let Some(levels) = patch.levels {
-        validate_levels(&levels)?;
-        ctx.levels = levels;
+    let mut tx = state.db.begin().await.map_err(internal)?;
+    let (mut ctx, _) = load_ctx(&mut tx, id).await?.ok_or_else(not_found)?;
+    let name = patch.name.as_deref().map(validate_name).transpose()?;
+    if let Some(levels) = &patch.levels {
+        validate_levels(levels)?;
+        ctx.levels = levels.clone();
     }
     if let Some(i) = patch.level_index {
         ctx.level_index = i;
@@ -186,40 +152,52 @@ pub async fn patch(
             "Le niveau courant est hors de la liste des niveaux.",
         ));
     }
-    if let Some(stacks) = patch.stacks {
+    if let Some(stacks) = &patch.stacks {
         if stacks.len() != ctx.players.len() {
             return Err(invalid("Il faut un tapis par joueur."));
         }
-        validate_stacks(&stacks)?;
-        ctx.stacks = stacks;
-        estimated = vec![false; ctx.players.len()];
+        validate_stacks(stacks)?;
     }
+    let estimated = patch
+        .stacks
+        .as_ref()
+        .map(|_| to_json(&vec![false; ctx.players.len()]))
+        .transpose()?;
     sqlx::query(
-        "UPDATE sessions SET name = ?, levels_json = ?, level_index = ?, stacks_json = ?, \
-                             stacks_estimated_json = ? WHERE id = ?",
+        "UPDATE sessions SET name = COALESCE(?, name), levels_json = COALESCE(?, levels_json), \
+                             level_index = COALESCE(?, level_index), \
+                             stacks_json = COALESCE(?, stacks_json), \
+                             stacks_estimated_json = COALESCE(?, stacks_estimated_json) \
+         WHERE id = ?",
     )
-    .bind(&name)
-    .bind(to_json(&ctx.levels)?)
-    .bind(ctx.level_index as i64)
-    .bind(to_json(&ctx.stacks)?)
-    .bind(to_json(&estimated)?)
+    .bind(name)
+    .bind(patch.levels.as_ref().map(to_json).transpose()?)
+    .bind(patch.level_index.map(|i| i as i64))
+    .bind(patch.stacks.as_ref().map(to_json).transpose()?)
+    .bind(estimated)
     .bind(id)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await
-    .map_err(db_error)?;
-    load_view(&state, id).await?.map(Json).ok_or_else(not_found)
+    .map_err(internal)?;
+    let view = load_view(&mut tx, id).await?.ok_or_else(not_found)?;
+    tx.commit().await.map_err(internal)?;
+    Ok(Json(view))
 }
 
-/// Seul endroit qui convertit une ligne `sessions` (et ses mains) en `SessionView`.
-async fn load_view(state: &AppState, id: i64) -> Result<Option<SessionView>, ApiError> {
-    let Some(r) = sqlx::query("SELECT * FROM sessions WHERE id = ?")
+/// Contexte d'analyse courant d'une session et drapeaux « tapis estimés ».
+pub(crate) async fn load_ctx(
+    conn: &mut SqliteConnection,
+    id: i64,
+) -> Result<Option<(SessionCtx, Vec<bool>)>, ApiError> {
+    let row = sqlx::query("SELECT * FROM sessions WHERE id = ?")
         .bind(id)
-        .fetch_optional(&state.db)
+        .fetch_optional(&mut *conn)
         .await
-        .map_err(db_error)?
-    else {
-        return Ok(None);
-    };
+        .map_err(internal)?;
+    row.as_ref().map(ctx_from_row).transpose()
+}
+
+pub(crate) fn ctx_from_row(r: &SqliteRow) -> Result<(SessionCtx, Vec<bool>), ApiError> {
     let ctx = SessionCtx {
         players: from_json(&r.get::<String, _>("players_json"))?,
         hero: r.get::<i64, _>("hero_index") as usize,
@@ -228,27 +206,47 @@ async fn load_view(state: &AppState, id: i64) -> Result<Option<SessionView>, Api
         level_index: r.get::<i64, _>("level_index") as usize,
         default_button: r.get::<i64, _>("next_button") as usize,
     };
-    // Tâche 9 : `headline` sera renseigné à partir de `decisions`.
+    Ok((
+        ctx,
+        from_json(&r.get::<String, _>("stacks_estimated_json"))?,
+    ))
+}
+
+/// Seul endroit qui convertit une ligne `sessions` (et ses mains) en `SessionView`.
+async fn load_view(conn: &mut SqliteConnection, id: i64) -> Result<Option<SessionView>, ApiError> {
+    let Some(r) = sqlx::query("SELECT * FROM sessions WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(internal)?
+    else {
+        return Ok(None);
+    };
+    let (ctx, stacks_estimated) = ctx_from_row(&r)?;
     let hand_rows = sqlx::query(
         "SELECT id, seq, canonical, is_draft, saw_flop_3way FROM hands \
          WHERE session_id = ? ORDER BY seq DESC, id DESC",
     )
     .bind(id)
-    .fetch_all(&state.db)
+    .fetch_all(&mut *conn)
     .await
-    .map_err(db_error)?;
+    .map_err(internal)?;
+    let mut headlines = load_headlines(conn, id).await?;
     let flops_3way = hand_rows
         .iter()
         .filter(|h| h.get::<i64, _>("is_draft") == 0 && h.get::<i64, _>("saw_flop_3way") != 0)
         .count() as u32;
     let hands: Vec<HandSummary> = hand_rows
         .iter()
-        .map(|h| HandSummary {
-            id: h.get("id"),
-            seq: h.get::<i64, _>("seq") as u32,
-            canonical: h.get("canonical"),
-            is_draft: h.get::<i64, _>("is_draft") != 0,
-            headline: None,
+        .map(|h| {
+            let id: i64 = h.get("id");
+            HandSummary {
+                id,
+                seq: h.get::<i64, _>("seq") as u32,
+                canonical: h.get("canonical"),
+                is_draft: h.get::<i64, _>("is_draft") != 0,
+                headline: headlines.remove(&id),
+            }
         })
         .collect();
     Ok(Some(SessionView {
@@ -256,7 +254,7 @@ async fn load_view(state: &AppState, id: i64) -> Result<Option<SessionView>, Api
         name: r.get("name"),
         created_at: r.get("created_at"),
         ctx,
-        stacks_estimated: from_json(&r.get::<String, _>("stacks_estimated_json"))?,
+        stacks_estimated,
         hand_count: hands.len() as u32,
         hands,
         flops_3way,

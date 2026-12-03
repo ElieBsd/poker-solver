@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (fin de la tâche 8). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (fin de la tâche 9). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -11,8 +11,8 @@ Dernière mise à jour : 2026-12-03 (fin de la tâche 8). Jalon en cours : 1.1 �
 | 5 | Notation de saisie | Faite, relecture indépendante : approuvée, corrections de relecture faites |
 | 6 | Analyse d'une main | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 7 | Serveur : socle, base, authentification | Faite, relecture indépendante : approuvée, remarques mineures seulement |
-| 8 | Serveur : sessions | Faite, relecture indépendante à venir |
-| 9 | Serveur : mains, tapis/passe, export | à faire |
+| 8 | Serveur : sessions | Faite, relecture indépendante : approuvée, remarques mineures seulement |
+| 9 | Serveur : mains, tapis/passe, export | Faite, relecture indépendante à venir |
 | 10 | Types partagés et module WebAssembly | à faire |
 | 11 | Front : socle et sessions | à faire |
 | 12 | Front : écran de saisie | à faire |
@@ -23,13 +23,12 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Prochaine étape : la tâche 9 (serveur, mains, tapis/passe, export). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Prochaine étape : la tâche 10 (types partagés et module WebAssembly). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
 
-- **Tâche 9 (sessions).** `load_view` (`routes/sessions.rs`) laisse `HandSummary.headline` à `None` : le renseigner depuis `decisions` (meilleur coup, EV perdue, qualité de la décision du héros) et mettre à jour `sessions.stacks_json`, `stacks_estimated_json`, `level_index`, `next_button` à l'enregistrement d'une main (spec § 8).
-- **Tâche 9 (cache).** Implémenter `PushFoldSource` pour le cache de solutions du serveur (`impl PushFoldSource for &SolverCache` ou équivalent) ; `analyse_hand` l'appelle au plus une fois par main.
-- **Tâches 8 à 10 (types partagés).** Les modèles serveur que le front consomme dérivent des types TypeScript (ts-rs) : prévoir une dépendance ou feature `ts` dans le crate serveur.
+- **Tâche 10 (types partagés).** Les modèles serveur que le front consomme dérivent des types TypeScript (ts-rs) : prévoir une dépendance ou feature `ts` dans le crate serveur.
 - **Tâche 11 et suivantes (libellé).** Indifférence de `BbVsJam` : « PAYER ou PASSER (indifférent) » (extension du plan à la spec § 7.3, qui ne cite que « TAPIS ou PASSER » pour `SbOpen`). `best` liste simplement les deux actions.
-- **Tâche 9.** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seul le champ `exploitability_bb` le révèle.
+- **Tâche 13 (grille).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent.
+- **Tâche 12 (fin de tournoi).** Après une main où un joueur perd tout, `ctx.stacks` contient 0 et `parse_line` renvoie `contexte_invalide` pour la main suivante : l'interface doit l'expliquer (joueur éliminé), le serveur ne bloque rien.
 - **Tâche 12 (relecture).** Les formats du plan (par exemple « pot 1 700 (8,5 bb) » affiché à la river) priment sur la maquette schématique de la spec § 10.2.
 - **Tâche 12.** Pendant la frappe d'un montant, des préfixes comme `4` ou `45` déclenchent `relance_trop_petite`. N'afficher un diagnostic dont la plage finit en fin de ligne sur un nombre qu'après un séparateur ou `Entrée` (voir pieges.md).
 - **Tâche 13, e2e Playwright.** Lancer `cargo run -p server` depuis la racine du dépôt (`WEB_DIR=web/build` est relatif).
@@ -116,11 +115,19 @@ Les temps de 12 et 15 bb sont bruités (passage unique). Le plafond n'est jamais
 - `cargo test --workspace --release` : 98 + 12 verts, 1 ignoré (`timing`). clippy `--workspace --all-targets -D warnings`, clippy engine sans feature et `fmt --check` propres.
 - Contrôle manuel : `AUTH_MODE=dev DATABASE_URL=sqlite::memory: BIND=127.0.0.1:8080 cargo run -p server`, `curl /api/health` donne `{"engine_version":"0.1.0+043ea28","status":"ok"}` ; une route hors `/api` sert `index.html` de `WEB_DIR` ; `/api/nope` donne un 404 JSON. Processus tué ensuite.
 - Relecture indépendante : approuvée, remarques mineures seulement. Le relecteur a vérifié les repli de `build.rs` sans `.git` (`+unknown`, variable `GIT_HASH`) et une base fichier en WAL.
-- Reste : `SolverCache` est un struct vide (tâche 9).
 
 ## Tâche 8 : faite
 
 Routes `GET/POST /api/sessions`, `GET/PATCH /api/sessions/{id}` (`routes/sessions.rs`, modèles dans `models.rs`). Vérifié le 2026-12-03 (MacBook Apple M2) :
 - `cargo test -p server --test sessions` : 8 tests verts (les 5 du brief, plus : PATCH des niveaux qui garde `level_index` valide, 401 sans en-tête, compteurs et ordre lus dans la table `hands` avec des lignes insérées à la main). Rouge constaté avant implémentation (5 échecs sur 7 : 200 `[]`/404 du squelette).
 - `cargo test --workspace` (`cargo test -p server` : 20 tests verts), clippy `--workspace --all-targets -D warnings` et `fmt --check` propres.
-- Reste : `hands` est toujours vide côté API tant que la tâche 9 n'écrit pas de mains ; `headline` reste `None`. Les types ne dérivent pas encore ts-rs (tâche 10).
+- Relecture indépendante : approuvée, remarques mineures seulement. La course signalée sur PATCH (lecture puis réécriture de toute la ligne) est corrigée à la tâche 9 : PATCH lit, valide et écrit dans une transaction, seulement les colonnes demandées. Un `{id}` non numérique répond désormais 400 JSON.
+- Reste : les types ne dérivent pas encore ts-rs (tâche 10).
+
+## Tâche 9 : faite
+
+Routes `POST /api/sessions/{id}/hands`, `GET/PUT/DELETE /api/hands/{id}`, `GET /api/pushfold`, `GET /api/export` ; `session_state.rs` (`next_state`), `solver_cache.rs` ; migration `0002` (colonnes de décision, voir `decisions.md`). Vérifié le 2026-12-03 (MacBook Apple M2) :
+- `cargo test -p server --release` : 47 tests verts : `hands` 15 (les 12 du brief, plus : 404/400 JSON, décisions relues identiques à `analyse_hand` champ par champ, brouillon plus récent qui ne bloque pas la mise à jour de l'état), `pushfold` 5 (les 4 du brief, plus 401), 7 tests unitaires (`next_state`, cache : clé arrondie, vidage quand plein, erreurs non mises en cache), et les 20 des tâches 7 et 8. Rouge constaté avant implémentation (13 échecs sur 13 dans `hands`, 3 sur 5 dans `pushfold` : 404 « Route inconnue »).
+- `cargo test --workspace --release` : engine 98 verts (1 ignoré), server 47 verts. `cargo test -p server` en debug : vert, environ 20 s d'exécution (le solveur est lent en debug). clippy `--workspace --all-targets -D warnings` et `fmt --check` propres.
+- Mesures (2026-12-03, MacBook Apple M2, binaire release, base en mémoire, `curl`) : `POST` de la main B (`s k9s a`, S = 9) 47 à 59 ms quand la solution n'est pas en cache, 0,9 ms quand elle l'est ; `GET /api/pushfold` 68 ms (15 bb) et 74 ms (25 bb) au premier appel, < 1 ms ensuite ; export de 3 mains 1,3 ms.
+- Reste : rien pour la tâche. Les modèles (`HandInput`, `HandView`, `InvalidLine`, `Export*`) dériveront ts-rs à la tâche 10.

@@ -200,7 +200,7 @@ async fn counts_come_from_hands_table() {
     let app = build_app(AppState {
         db: db.clone(),
         config: Arc::new(config),
-        solver: Arc::new(SolverCache),
+        solver: Arc::new(SolverCache::new()),
     });
     let req = |method: &str, uri: &str, body: Option<Value>| {
         let b = body.map_or(Body::empty(), |v| Body::from(v.to_string()));
