@@ -1,6 +1,7 @@
 use crate::auth::require_login;
 use crate::config::Config;
 use crate::error::ApiError;
+use crate::routes::sessions;
 use crate::{ENGINE_VERSION, SolverCache};
 use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
@@ -21,10 +22,6 @@ async fn health() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "status": "ok", "engine_version": ENGINE_VERSION }))
 }
 
-async fn list_sessions() -> Json<serde_json::Value> {
-    Json(serde_json::json!([]))
-}
-
 async fn api_not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "Route inconnue.")
 }
@@ -32,7 +29,8 @@ async fn api_not_found() -> ApiError {
 pub fn build_app(state: AppState) -> Router {
     // Tout sous /api exige l'en-tête de connexion, sauf /api/health.
     let protected = Router::new()
-        .route("/sessions", get(list_sessions))
+        .route("/sessions", get(sessions::list).post(sessions::create))
+        .route("/sessions/{id}", get(sessions::get).patch(sessions::patch))
         .fallback(api_not_found)
         .layer(from_fn_with_state(state.clone(), require_login));
     let api = Router::new().route("/health", get(health)).merge(protected);

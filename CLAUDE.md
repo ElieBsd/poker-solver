@@ -25,7 +25,7 @@ Tests du moteur de règles : `cargo test -p engine rules` ; de la notation : `ca
 ## Carte du dépôt
 
 - `crates/engine/` : cartes (`cards.rs`), classes de mains 169 (`classes.rs`), table d'équités (`equity.rs`, `data/equity169.bin`), solveur tapis/passe heads-up (`pushfold.rs`), analyse d'une main (`analysis.rs`, feature `solver`), moteur de règles d'une main (`rules.rs`) et notation de saisie (`notation.rs`, `parse_line`), tous deux hors feature `solver` : doivent compiler avec `--no-default-features`.
-- `crates/server/` : binaire axum + SQLite (`app.rs` routeur, `auth.rs` en-tête Tailscale, `db.rs`, `config.rs`, `error.rs`, `migrations/`, `build.rs` pour `ENGINE_VERSION`).
+- `crates/server/` : binaire axum + SQLite (`app.rs` routeur, `auth.rs` en-tête Tailscale, `models.rs` types d'API, `routes/` handlers, `db.rs`, `config.rs`, `error.rs`, `migrations/`, `build.rs` pour `ENGINE_VERSION`).
 - `crates/xtask/` : outils (`cargo run -p xtask -- gen-equity …`). `data/vendor/` : données tierces (exact.txt, licence BSD).
 - `docs/contexte/` : documentation de suivi (voir ci-dessus). `docs/research/`, `docs/superpowers/` : cadrage, spec, plan.
 - `.superpowers/` : espace de travail local, ignoré par git.

@@ -1,6 +1,6 @@
 # Architecture
 
-État au 2026-12-03 (tâche 6) : crates `engine` et `xtask`.
+État au 2026-12-03 (tâche 8) : crates `engine`, `xtask` et `server`.
 
 ## `engine::cards`
 `Card(u8)`, `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur s, h, d, c = 0..3). Sérialisé en chaîne (« As »).
@@ -33,3 +33,7 @@
 `build_app(AppState) -> Router` : `/api` = `/health` public + routes protégées (middleware `auth::require_login` posé sur le sous-routeur, repli JSON 404 inclus, donc une route `/api` inconnue sans en-tête répond 401 et non 404) ; tout le reste tombe sur `ServeDir(WEB_DIR)` avec repli sur `index.html`. `AppState { db, config, solver }`. Mode `Dev` : pas de contrôle. Erreurs : `ApiError` rend `{"error": message}`.
 `open_db` : pool à UNE connexion (WAL, `foreign_keys`, migrations `migrations/*.sql` embarquées par `sqlx::migrate!`). Les requêtes de lecture passent donc aussi par cette connexion ; acceptable à cette échelle, à revoir si les analyses la bloquent.
 `ENGINE_VERSION` = `CARGO_PKG_VERSION+hash` ; `build.rs` prend `GIT_HASH` (env), sinon `git rev-parse --short HEAD`, sinon `unknown`, et ne fait jamais échouer la build. En Docker (tâche 14) : passer `GIT_HASH` en argument de build.
+
+### Sessions (tâche 8)
+`routes/sessions.rs` : `list`, `create`, `get`, `patch`. Une seule fonction, `load_view`, convertit les lignes `sessions` + `hands` en `SessionView` ; `create` et `patch` écrivent puis relisent par elle, de sorte que la réponse est exactement ce que `GET` renverra. Les colonnes `*_json` portent les types du moteur (`Level`, `Vec<u32>`, …) et `SessionView.ctx` est directement un `engine::notation::SessionCtx` (prêt pour `parse_line`). `ApiJson<T>` remplace `Json<T>` en entrée pour rendre les rejets de corps en `{"error": …}`. `models.rs` : types d'API, dérivés serde ; `HandSummary.headline` reste `None` jusqu'à la tâche 9.
+

@@ -13,5 +13,7 @@
 - Analyse : `rules` normalise en `Call` un tapis de la SB qui ne peut pas relancer (tapis ≤ grosse blinde, ou BB déjà à tapis après sa blinde). `analyse_hand` reconnaît donc un tapis de la SB à `to >= tapis effectif` (en jetons) sur sa première action non passée, jamais à l'action seule, sinon S ≤ 1 serait classé « limp ». `PushFoldError` n'est pas atteignable depuis une main valide (une SB qui a une décision fait face à au moins sa propre blinde) : le test passe par une source qui refuse.
 - Serveur (tâche 7) : chaque connexion à `sqlite::memory:` est une base distincte, et sqlx ferme les connexions inactives. `open_db` force `max_connections(1)`, sans `idle_timeout` ni `max_lifetime`, sinon migrations et requêtes ne voient pas la même base.
 - sqlx 0.9 refuse une chaîne SQL dynamique (`format!`) : l'envelopper dans `sqlx::AssertSqlSafe(..)` (tests seulement).
-- Le crate `server` dépend de `engine` sans encore l'utiliser (tâche 9) : cargo émet `unused dependency engine`, sans effet sur `-D warnings`. Disparaît à la tâche 9.
 - `Router::layer` sur un sous-routeur couvre aussi son `fallback` : l'authentification s'applique donc aux routes `/api` inconnues (401 avant 404).
+- Serveur (tâche 8) : l'extracteur `Json` d'axum rend un rejet en texte brut, hors du format `{"error": …}` : passer par `ApiJson`. Les routes `{id}` utilisent la syntaxe axum 0.8 (`/{id}`, pas `/:id`). Un `Path<i64>` non numérique est rejeté par axum en 400 texte brut (non mappé, sans importance ici).
+- Serveur : les mains sont écrites par la tâche 9 ; d'ici là, tester les compteurs en insérant des lignes dans `hands` par `sqlx` avec une `AppState` construite à la main (voir `counts_come_from_hands_table`).
+

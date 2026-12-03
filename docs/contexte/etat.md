@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (fin de la tâche 7). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (fin de la tâche 8). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -10,8 +10,8 @@ Dernière mise à jour : 2026-12-03 (fin de la tâche 7). Jalon en cours : 1.1 �
 | 4 | Moteur de règles | Faite, relecture indépendante : approuvée, remarques mineures (trois corrigées à la tâche 5) |
 | 5 | Notation de saisie | Faite, relecture indépendante : approuvée, corrections de relecture faites |
 | 6 | Analyse d'une main | Faite, relecture indépendante : approuvée, remarques mineures seulement |
-| 7 | Serveur : socle, base, authentification | Faite, relecture indépendante à venir |
-| 8 | Serveur : sessions | à faire |
+| 7 | Serveur : socle, base, authentification | Faite, relecture indépendante : approuvée, remarques mineures seulement |
+| 8 | Serveur : sessions | Faite, relecture indépendante à venir |
 | 9 | Serveur : mains, tapis/passe, export | à faire |
 | 10 | Types partagés et module WebAssembly | à faire |
 | 11 | Front : socle et sessions | à faire |
@@ -23,8 +23,9 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Prochaine étape : la tâche 8 (serveur, sessions). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Prochaine étape : la tâche 9 (serveur, mains, tapis/passe, export). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
 
+- **Tâche 9 (sessions).** `load_view` (`routes/sessions.rs`) laisse `HandSummary.headline` à `None` : le renseigner depuis `decisions` (meilleur coup, EV perdue, qualité de la décision du héros) et mettre à jour `sessions.stacks_json`, `stacks_estimated_json`, `level_index`, `next_button` à l'enregistrement d'une main (spec § 8).
 - **Tâche 9 (cache).** Implémenter `PushFoldSource` pour le cache de solutions du serveur (`impl PushFoldSource for &SolverCache` ou équivalent) ; `analyse_hand` l'appelle au plus une fois par main.
 - **Tâches 8 à 10 (types partagés).** Les modèles serveur que le front consomme dérivent des types TypeScript (ts-rs) : prévoir une dépendance ou feature `ts` dans le crate serveur.
 - **Tâche 11 et suivantes (libellé).** Indifférence de `BbVsJam` : « PAYER ou PASSER (indifférent) » (extension du plan à la spec § 7.3, qui ne cite que « TAPIS ou PASSER » pour `SbOpen`). `best` liste simplement les deux actions.
@@ -32,6 +33,7 @@ Prochaine étape : la tâche 8 (serveur, sessions). Consignes à porter dans les
 - **Tâche 12 (relecture).** Les formats du plan (par exemple « pot 1 700 (8,5 bb) » affiché à la river) priment sur la maquette schématique de la spec § 10.2.
 - **Tâche 12.** Pendant la frappe d'un montant, des préfixes comme `4` ou `45` déclenchent `relance_trop_petite`. N'afficher un diagnostic dont la plage finit en fin de ligne sur un nombre qu'après un séparateur ou `Entrée` (voir pieges.md).
 - **Tâche 13, e2e Playwright.** Lancer `cargo run -p server` depuis la racine du dépôt (`WEB_DIR=web/build` est relatif).
+- **Tâche 14.** Passer `GIT_HASH` en argument de build Docker (`build.rs` n'a pas `.git` dans l'image), sinon la version affiche `+unknown`.
 - **Tâche 14.** L'image est construite pour `linux/amd64` sur ce poste arm64, donc en émulation. Docker est fourni ici par colima (`colima start --vm-type vz --vz-rosetta`), avec les CLI `docker`, `docker-compose` et `docker-buildx` installées par Homebrew.
 
 Outillage du poste (2026-11-30, MacBook Apple M2) : rustup et Rust 1.100.1 avec la cible wasm32, dans `~/.cargo/bin` (désormais dans le PATH, voir CLAUDE.md) ; wasm-pack 0.15.1 (`cargo install`) ; Node 26.13, npm 11.20 ; Docker 29 via colima 0.10.3.
@@ -113,4 +115,12 @@ Les temps de 12 et 15 bb sont bruités (passage unique). Le plafond n'est jamais
 - `cargo test -p server` : 12 tests verts (7 du brief, plus : 404 JSON refusé en 401 sans en-tête, 4 tables migrées, suppression en cascade session → mains → décisions, 2 tests de `Config`). Rouge constaté avant implémentation (`unresolved import server`).
 - `cargo test --workspace --release` : 98 + 12 verts, 1 ignoré (`timing`). clippy `--workspace --all-targets -D warnings`, clippy engine sans feature et `fmt --check` propres.
 - Contrôle manuel : `AUTH_MODE=dev DATABASE_URL=sqlite::memory: BIND=127.0.0.1:8080 cargo run -p server`, `curl /api/health` donne `{"engine_version":"0.1.0+043ea28","status":"ok"}` ; une route hors `/api` sert `index.html` de `WEB_DIR` ; `/api/nope` donne un 404 JSON. Processus tué ensuite.
-- Reste : `GET /api/sessions` renvoie `[]` en attendant la tâche 8 ; `SolverCache` est un struct vide (tâche 9).
+- Relecture indépendante : approuvée, remarques mineures seulement. Le relecteur a vérifié les repli de `build.rs` sans `.git` (`+unknown`, variable `GIT_HASH`) et une base fichier en WAL.
+- Reste : `SolverCache` est un struct vide (tâche 9).
+
+## Tâche 8 : faite
+
+Routes `GET/POST /api/sessions`, `GET/PATCH /api/sessions/{id}` (`routes/sessions.rs`, modèles dans `models.rs`). Vérifié le 2026-12-03 (MacBook Apple M2) :
+- `cargo test -p server --test sessions` : 8 tests verts (les 5 du brief, plus : PATCH des niveaux qui garde `level_index` valide, 401 sans en-tête, compteurs et ordre lus dans la table `hands` avec des lignes insérées à la main). Rouge constaté avant implémentation (5 échecs sur 7 : 200 `[]`/404 du squelette).
+- `cargo test --workspace` (`cargo test -p server` : 20 tests verts), clippy `--workspace --all-targets -D warnings` et `fmt --check` propres.
+- Reste : `hands` est toujours vide côté API tant que la tâche 9 n'écrit pas de mains ; `headline` reste `None`. Les types ne dérivent pas encore ts-rs (tâche 10).

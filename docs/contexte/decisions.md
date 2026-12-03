@@ -49,3 +49,11 @@ Format : date, quoi, pourquoi.
   - Base : une seule connexion pour lectures et écritures (le brief ne demandait qu'une connexion d'écriture) : simple, et indispensable à la base mémoire des tests.
   - Repli statique : `ServeDir` + `ServeFile(index.html)` répond 200 sur toute route hors `/api` (comportement SPA de la spec § 9).
   - Messages d'erreur d'authentification en français : « Connexion requise. » (401), « Accès refusé. » (403), « Route inconnue. » (404). Non spécifiés par la spec.
+- 2026-12-03 (tâche 8) : sessions.
+  - `created_at` : chaîne UTC RFC 3339 (`2026-12-03T14:05:09Z`) produite par SQLite (`strftime`), sans dépendance `chrono`. La liste trie par `created_at DESC, id DESC` : deux sessions créées dans la même seconde sortent la plus récente d'abord.
+  - `hand_count` compte toutes les mains, brouillons compris ; `flops_3way` ne compte que les mains non brouillons avec `saw_flop_3way` (la spec § 8 dit qu'un brouillon n'a aucun effet sur la session, mais la liste affiche les brouillons, donc le nombre de mains les inclut).
+  - Validation (422, message français, `{"error": …}`) : 2 ou 3 joueurs, noms non vides après `trim` et distincts après `trim` (casse respectée), héros dans la table, tapis > 0, au moins un niveau, `0 < sb <= bb` (`sb == bb` autorisé), cohérent avec `HandState::new` qui refuse un tapis nul, `bb == 0` et `sb > bb`. Les noms sont enregistrés sans espaces de bord. PATCH : `level_index` dans la liste (celle d'après le PATCH : réduire `levels` exige un `level_index` compatible, vérifié sur l'état résultant), `stacks` de la longueur des joueurs et > 0, `name` non vide. Un PATCH refusé ne modifie rien. `stacks` remet `stacks_estimated` à faux.
+  - Somme des tapis dépassant `u32` refusée (422), comme `HandState::new`.
+  - Corps JSON malformé ou de mauvais type : 422 `{"error": "Corps JSON invalide."}` (extracteur `ApiJson`) ; content-type absent : 415.
+  - `SessionView.ctx.default_button` = `next_button` (0 à la création). `hands` trié par `seq` décroissant.
+
