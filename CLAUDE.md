@@ -1,10 +1,10 @@
 # poker-solver
 
-Outil personnel d'étude du poker (NLHE, heads-up et 3 joueurs, tournoi « le gagnant rafle tout », 5 à 150 bb), usage non commercial. Workspace Rust (`crates/engine`, `crates/server`) + front SvelteKit (`web/`, à venir). UI en français ; identifiants de code en anglais. On travaille directement sur `main`, on ne pousse jamais.
+Outil personnel d'étude du poker (NLHE, heads-up et 3 joueurs, tournoi « le gagnant rafle tout », 5 à 150 bb), usage non commercial. Workspace Rust (`crates/engine`, `crates/server`, `crates/engine-wasm`) + front SvelteKit (`web/`, à venir). UI en français ; identifiants de code en anglais. On travaille directement sur `main`, on ne pousse jamais.
 
 ## Commencer ici
 
-1. `docs/contexte/etat.md` : où en est-on (tâches 1 à 14 du jalon 1.1).
+1. `docs/contexte/etat.md` : où en est-on (tâches 1 à 14 du jalon 1.1), avec les questions ouvertes pour l'utilisateur.
 2. `docs/contexte/decisions.md`, `architecture.md`, `pieges.md` : décisions/écarts, assemblage réel, pièges rencontrés.
 3. Spec (fait foi) : `docs/superpowers/specs/2026-11-30-jalon-1-1-tapis-courts-design.md`. Plan : `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`. Rapport de cadrage : `docs/research/rapport-recherche-solveur-poker.md` (long, à lire par section).
 
@@ -22,10 +22,13 @@ Lancer le serveur (depuis la racine) : `AUTH_MODE=dev DATABASE_URL=sqlite::memor
 
 Tests du moteur de règles : `cargo test -p engine rules` ; de la notation : `cargo test -p engine notation` (propriétés proptest, 256 cas ; `PROPTEST_CASES=50000` pour plus). Tests du solveur en release (`cargo test -p engine pushfold --release`) ; chronométrage : `cargo test -p engine --release timing -- --ignored --nocapture`. Clippy (`--all-targets`) et fmt doivent passer à chaque commit. Node 26 / npm 11 sont dans `/opt/homebrew/bin`.
 
+WebAssembly et types partagés (depuis la racine) : `scripts/build-wasm.sh` (module de notation vers `web/src/lib/engine-pkg/`, ignoré par git) ; `wasm-pack test --node crates/engine-wasm` ; `scripts/gen-types.sh` (types TypeScript ts-rs vers `web/src/lib/types/`, versionnés : à relancer et commiter dès qu'un type sérialisé change ; la CI vérifie). Clippy avec ts : `cargo clippy --workspace --all-targets --features server/ts -- -D warnings`.
+
 ## Carte du dépôt
 
 - `crates/engine/` : cartes (`cards.rs`), classes de mains 169 (`classes.rs`), table d'équités (`equity.rs`, `data/equity169.bin`), solveur tapis/passe heads-up (`pushfold.rs`), analyse d'une main (`analysis.rs`, feature `solver`), moteur de règles d'une main (`rules.rs`) et notation de saisie (`notation.rs`, `parse_line`), tous deux hors feature `solver` : doivent compiler avec `--no-default-features`.
 - `crates/server/` : binaire axum + SQLite (`app.rs` routeur, `auth.rs` en-tête Tailscale, `models.rs` types d'API, `routes/` handlers (sessions, mains, tapis/passe, export), `session_state.rs` état de session après une main, `solver_cache.rs` cache de solutions, `db.rs` (une seule connexion), `config.rs`, `error.rs`, `migrations/`, `build.rs` pour `ENGINE_VERSION`).
+- `crates/engine-wasm/` : enveloppe wasm-bindgen de `parse_line` (moteur sans feature `solver`). `scripts/` : `build-wasm.sh`, `gen-types.sh`. `web/src/lib/types/` : types TS générés.
 - `crates/xtask/` : outils (`cargo run -p xtask -- gen-equity …`). `data/vendor/` : données tierces (exact.txt, licence BSD).
 - `docs/contexte/` : documentation de suivi (voir ci-dessus). `docs/research/`, `docs/superpowers/` : cadrage, spec, plan.
 - `.superpowers/` : espace de travail local, ignoré par git.

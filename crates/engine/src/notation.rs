@@ -15,6 +15,7 @@ use crate::rules::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Level {
     pub sb: u32,
     pub bb: u32,
@@ -23,6 +24,7 @@ pub struct Level {
 /// Contexte de session pour la main à saisir : joueurs dans l'ordre des sièges, tapis courants,
 /// niveaux et bouton par défaut.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SessionCtx {
     pub players: Vec<String>,
     pub hero: usize,
@@ -36,6 +38,7 @@ pub struct SessionCtx {
 /// engagé sur la street après l'action ; `added` : jetons ajoutés ; `implicit` : complétion de fin
 /// de ligne (absente de la forme canonique).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ActionRecord {
     pub seat: usize,
     pub action: Action,
@@ -47,6 +50,7 @@ pub struct ActionRecord {
 /// Une street : `board` ne contient que les cartes nouvelles de cette street (vide au préflop) ;
 /// `pot_before` : pot avant la première action (au préflop, la somme des blindes postées).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct StreetRecord {
     pub street: Street,
     pub board: Vec<Card>,
@@ -55,12 +59,14 @@ pub struct StreetRecord {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct VillainCards {
     pub seat: usize,
     pub cards: [Card; 2],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct HandRecord {
     pub players: Vec<String>,
     pub hero: usize,
@@ -81,6 +87,7 @@ pub struct HandRecord {
 
 /// Ce que l'automate attend à la fin du texte tapé (avant les complétions implicites).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Expect {
     HeroCards,
     Action { seat: usize, legal: Legal, pot: u32 },
@@ -90,6 +97,7 @@ pub enum Expect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Severity {
     Error,
     Warning,
@@ -97,6 +105,7 @@ pub enum Severity {
 
 /// `start..end` : plage d'indices de caractères (pas d'octets) dans la ligne tapée.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Diagnostic {
     pub severity: Severity,
     pub start: usize,
@@ -106,6 +115,7 @@ pub struct Diagnostic {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ParseResult {
     pub can_save: bool,
     pub canonical: String,

@@ -7,6 +7,7 @@ const SUITS: &[u8; 4] = b"shdc";
 
 /// Une carte : `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur 0 = s, 1 = h, 2 = d, 3 = c).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, type = "string"))]
 pub struct Card(pub u8);
 
 impl Card {

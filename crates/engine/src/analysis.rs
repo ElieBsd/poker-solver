@@ -25,12 +25,14 @@ const NOTE_OUT_OF_MODEL: &str =
     "Ton coup n'existe pas dans le modèle tapis/passe : pas d'EV perdue calculée.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum NodeKind {
     SbOpen,
     BbVsJam,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Quality {
     Exact,
     ApproxModel,
@@ -39,6 +41,7 @@ pub enum Quality {
 
 /// EV (bb, par rapport au début de la main) et fréquence d'équilibre d'une action du modèle.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ActionEv {
     pub action: String,
     pub ev_bb: f64,
@@ -46,6 +49,7 @@ pub struct ActionEv {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DecisionAnalysis {
     /// Rang de la décision parmi celles du héros.
     pub idx: usize,

@@ -26,6 +26,7 @@ pub struct PushFoldParams {
 /// Équilibre tapis/passe. Tableaux indexés par classe (0..169), EV en bb par rapport au début
 /// de la main ; les fréquences et EV sont celles de la stratégie moyenne.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct PushFoldSolution {
     pub stack_bb: f64,
     pub sb_post_bb: f64,

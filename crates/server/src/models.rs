@@ -3,6 +3,7 @@ use engine::notation::{Diagnostic, HandRecord, Level, SessionCtx};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct NewSession {
     pub name: String,
     pub players: Vec<String>,
@@ -12,6 +13,7 @@ pub struct NewSession {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct SessionPatch {
     pub name: Option<String>,
     pub level_index: Option<usize>,
@@ -20,7 +22,9 @@ pub struct SessionPatch {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SessionListItem {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub id: i64,
     pub name: String,
     pub created_at: String,
@@ -28,6 +32,7 @@ pub struct SessionListItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DecisionHeadline {
     pub best: Vec<String>,
     pub ev_loss_bb: Option<f64>,
@@ -35,7 +40,9 @@ pub struct DecisionHeadline {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct HandSummary {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub id: i64,
     pub seq: u32,
     pub canonical: String,
@@ -46,7 +53,9 @@ pub struct HandSummary {
 /// `ctx` est le contexte à passer à `parse_line` pour la prochaine main
 /// (`default_button` = bouton suivant). `hands` : du plus récent au plus ancien.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SessionView {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub id: i64,
     pub name: String,
     pub created_at: String,
@@ -59,16 +68,21 @@ pub struct SessionView {
 
 /// Corps de `POST /api/sessions/{id}/hands` et `PUT /api/hands/{id}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct HandInput {
     pub line: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
     pub draft: bool,
 }
 
 /// Une main et ses décisions. `prev_id` / `next_id` : mains voisines dans la session, par `seq`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct HandView {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub id: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub session_id: i64,
     pub seq: u32,
     pub created_at: String,
@@ -77,12 +91,15 @@ pub struct HandView {
     pub is_draft: bool,
     pub record: Option<HandRecord>,
     pub decisions: Vec<DecisionAnalysis>,
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub prev_id: Option<i64>,
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub next_id: Option<i64>,
 }
 
 /// Corps du 422 d'une ligne non enregistrable (hors brouillon).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct InvalidLine {
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -90,13 +107,16 @@ pub struct InvalidLine {
 /// `GET /api/export` : tout le contenu de la base, sources de vérité comprises (`notation`,
 /// `ctx` de chaque main).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Export {
     pub engine_version: String,
     pub sessions: Vec<ExportSession>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ExportSession {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub id: i64,
     pub name: String,
     pub created_at: String,
@@ -107,7 +127,9 @@ pub struct ExportSession {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ExportHand {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub id: i64,
     pub seq: u32,
     pub created_at: String,

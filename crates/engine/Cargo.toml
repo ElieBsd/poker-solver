@@ -6,10 +6,12 @@ edition = "2024"
 [features]
 default = ["solver"]
 solver = []
+ts = ["dep:ts-rs"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+ts-rs = { version = "12", optional = true }
 
 [dev-dependencies]
 proptest = "1.12.0"

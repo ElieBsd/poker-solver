@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Street {
     Preflop,
     Flop,
@@ -13,6 +14,7 @@ pub enum Street {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Position {
     Btn,
     Sb,
@@ -21,6 +23,7 @@ pub enum Position {
 
 /// `RaiseTo(n)` : mise ou relance à `n`, total engagé sur la street (comme `cbr` en PHH).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Action {
     Fold,
     Check,
@@ -42,6 +45,7 @@ pub struct HandSetup {
 /// `min_raise_to`/`max_raise_to` valent `None` quand le joueur ne peut pas relancer (tapis
 /// insuffisant pour dépasser la mise courante, ou plus aucun adversaire ne peut répondre).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Legal {
     pub fold: bool,
     pub check: bool,
@@ -103,6 +107,7 @@ pub struct Pot {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum HeroOutcome {
     Won,
     Lost,

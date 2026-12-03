@@ -19,3 +19,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace -- -D warnings
       - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets --features server/ts -- -D warnings
+      # Module WebAssembly de la notation, exécuté sous Node.
+      - run: which wasm-pack || cargo install wasm-pack --locked
+      - run: wasm-pack test --node crates/engine-wasm
+      # Les types TypeScript versionnés doivent être à jour.
+      - run: scripts/gen-types.sh && git diff --exit-code web/src/lib/types

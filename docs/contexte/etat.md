@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (fin de la tâche 9). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (fin de la tâche 10). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -12,8 +12,8 @@ Dernière mise à jour : 2026-12-03 (fin de la tâche 9). Jalon en cours : 1.1 �
 | 6 | Analyse d'une main | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 7 | Serveur : socle, base, authentification | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 8 | Serveur : sessions | Faite, relecture indépendante : approuvée, remarques mineures seulement |
-| 9 | Serveur : mains, tapis/passe, export | Faite, relecture indépendante à venir |
-| 10 | Types partagés et module WebAssembly | à faire |
+| 9 | Serveur : mains, tapis/passe, export | Faite, relecture indépendante : approuvée, remarques mineures seulement |
+| 10 | Types partagés et module WebAssembly | Faite, relecture indépendante à venir |
 | 11 | Front : socle et sessions | à faire |
 | 12 | Front : écran de saisie | à faire |
 | 13 | Front : écran de résultat et parcours de bout en bout | à faire |
@@ -23,17 +23,21 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Prochaine étape : la tâche 10 (types partagés et module WebAssembly). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Prochaine étape : la tâche 11 (front : socle et sessions). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
 
-- **Tâche 10 (types partagés).** Les modèles serveur que le front consomme dérivent des types TypeScript (ts-rs) : prévoir une dépendance ou feature `ts` dans le crate serveur.
 - **Tâche 11 et suivantes (libellé).** Indifférence de `BbVsJam` : « PAYER ou PASSER (indifférent) » (extension du plan à la spec § 7.3, qui ne cite que « TAPIS ou PASSER » pour `SbOpen`). `best` liste simplement les deux actions.
 - **Tâche 13 (grille).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent.
-- **Tâche 12 (fin de tournoi).** Après une main où un joueur perd tout, `ctx.stacks` contient 0 et `parse_line` renvoie `contexte_invalide` pour la main suivante : l'interface doit l'expliquer (joueur éliminé), le serveur ne bloque rien.
+- **Tâche 12 (fin de tournoi).** Après une main où un joueur perd tout, `ctx.stacks` contient 0 et `parse_line` renvoie `contexte_invalide` pour la main suivante : l'interface doit l'expliquer (joueur éliminé), le serveur ne bloque rien. La session ne peut pas continuer (voir question ouverte ci-dessous).
+- **Tâche 11.** Le front importe les types depuis `web/src/lib/types/` (versionnés) et le module WebAssembly depuis `web/src/lib/engine-pkg/` (artefact : `scripts/build-wasm.sh` avant `vite build`/`dev` ; à brancher dans les scripts npm et le Dockerfile de la tâche 14).
 - **Tâche 12 (relecture).** Les formats du plan (par exemple « pot 1 700 (8,5 bb) » affiché à la river) priment sur la maquette schématique de la spec § 10.2.
 - **Tâche 12.** Pendant la frappe d'un montant, des préfixes comme `4` ou `45` déclenchent `relance_trop_petite`. N'afficher un diagnostic dont la plage finit en fin de ligne sur un nombre qu'après un séparateur ou `Entrée` (voir pieges.md).
 - **Tâche 13, e2e Playwright.** Lancer `cargo run -p server` depuis la racine du dépôt (`WEB_DIR=web/build` est relatif).
 - **Tâche 14.** Passer `GIT_HASH` en argument de build Docker (`build.rs` n'a pas `.git` dans l'image), sinon la version affiche `+unknown`.
 - **Tâche 14.** L'image est construite pour `linux/amd64` sur ce poste arm64, donc en émulation. Docker est fourni ici par colima (`colima start --vm-type vz --vz-rosetta`), avec les CLI `docker`, `docker-compose` et `docker-buildx` installées par Homebrew.
+
+## Questions ouvertes (pour l'utilisateur)
+
+- **Élimination d'un joueur.** Quand un joueur tombe à 0 jeton, la session ne peut plus continuer (`contexte_invalide`) : la spec ne traite pas l'élimination (passage à 2 joueurs, nouveau bouton, etc.). Un PATCH ne règle rien : il ne peut pas retirer un joueur, et remettre des tapis positifs inventerait un tapis au joueur éliminé. Contournement actuel : ouvrir une nouvelle session. À trancher : que doit faire l'outil (session qui passe à 2 joueurs ? fin de session ?).
 
 Outillage du poste (2026-11-30, MacBook Apple M2) : rustup et Rust 1.100.1 avec la cible wasm32, dans `~/.cargo/bin` (désormais dans le PATH, voir CLAUDE.md) ; wasm-pack 0.15.1 (`cargo install`) ; Node 26.13, npm 11.20 ; Docker 29 via colima 0.10.3.
 
@@ -122,7 +126,7 @@ Routes `GET/POST /api/sessions`, `GET/PATCH /api/sessions/{id}` (`routes/session
 - `cargo test -p server --test sessions` : 8 tests verts (les 5 du brief, plus : PATCH des niveaux qui garde `level_index` valide, 401 sans en-tête, compteurs et ordre lus dans la table `hands` avec des lignes insérées à la main). Rouge constaté avant implémentation (5 échecs sur 7 : 200 `[]`/404 du squelette).
 - `cargo test --workspace` (`cargo test -p server` : 20 tests verts), clippy `--workspace --all-targets -D warnings` et `fmt --check` propres.
 - Relecture indépendante : approuvée, remarques mineures seulement. La course signalée sur PATCH (lecture puis réécriture de toute la ligne) est corrigée à la tâche 9 : PATCH lit, valide et écrit dans une transaction, seulement les colonnes demandées. Un `{id}` non numérique répond désormais 400 JSON.
-- Reste : les types ne dérivent pas encore ts-rs (tâche 10).
+- Reste : rien (les types dérivent ts-rs depuis la tâche 10).
 
 ## Tâche 9 : faite
 
@@ -130,4 +134,15 @@ Routes `POST /api/sessions/{id}/hands`, `GET/PUT/DELETE /api/hands/{id}`, `GET /
 - `cargo test -p server --release` : 47 tests verts : `hands` 15 (les 12 du brief, plus : 404/400 JSON, décisions relues identiques à `analyse_hand` champ par champ, brouillon plus récent qui ne bloque pas la mise à jour de l'état), `pushfold` 5 (les 4 du brief, plus 401), 7 tests unitaires (`next_state`, cache : clé arrondie, vidage quand plein, erreurs non mises en cache), et les 20 des tâches 7 et 8. Rouge constaté avant implémentation (13 échecs sur 13 dans `hands`, 3 sur 5 dans `pushfold` : 404 « Route inconnue »).
 - `cargo test --workspace --release` : engine 98 verts (1 ignoré), server 47 verts. `cargo test -p server` en debug : vert, environ 20 s d'exécution (le solveur est lent en debug). clippy `--workspace --all-targets -D warnings` et `fmt --check` propres.
 - Mesures (2026-12-03, MacBook Apple M2, binaire release, base en mémoire, `curl`) : `POST` de la main B (`s k9s a`, S = 9) 47 à 59 ms quand la solution n'est pas en cache, 0,9 ms quand elle l'est ; `GET /api/pushfold` 68 ms (15 bb) et 74 ms (25 bb) au premier appel, < 1 ms ensuite ; export de 3 mains 1,3 ms.
-- Reste : rien pour la tâche. Les modèles (`HandInput`, `HandView`, `InvalidLine`, `Export*`) dériveront ts-rs à la tâche 10.
+- Reste : rien pour la tâche.
+- Relecture indépendante : approuvée, remarques mineures seulement, reportées à la relecture finale : contexte lu hors transaction, pas de `UNIQUE(session_id, seq)`.
+
+## Tâche 10 : faite
+
+Crate `crates/engine-wasm` (`parse_line(ctx_json, line) -> String`, `engine_version()`), dépendance `engine` sans feature par défaut ; features `ts` dans `engine` et `server` ; `scripts/gen-types.sh`, `scripts/build-wasm.sh` ; 33 types dans `web/src/lib/types/` (versionnés). Vérifié le 2026-12-03 (MacBook Apple M2) :
+- Rouge : `wasm-pack test --node crates/engine-wasm` avec les tests seuls et un `lib.rs` vide : `unresolved import engine_wasm::parse_line`. Vert : 2 tests (`parses_main_a`, `bad_context_is_reported`).
+- `scripts/build-wasm.sh` : `engine_wasm_bg.wasm` = 195 570 octets (< 1 Mo ; release, `opt-level = "s"`, lto, wasm-opt de wasm-pack). Mesure du 2026-12-03, MacBook Apple M2.
+- `scripts/gen-types.sh` : 33 fichiers `.ts`, régénération identique (idempotente). Contrôle du TS contre le JSON serde : `Option<T>` donne `T | null`, enums unitaires en chaînes (`"Won"`), variantes à données en `{ "RaiseTo": number }`, `Card` en `string`, `[Card; 2]` en `[Card, Card]`, `i64` en `number`. Deux écarts voulus de la sortie brute : `SessionPatch` (`optional_fields` : `name?: string`, le serveur accepte l'absence comme `null`) et `HandInput.draft?: boolean` (`#[serde(default)]`).
+- `cargo clippy --workspace --all-targets -D warnings` (avec et sans `--features server/ts`), `cargo fmt --check`, `cargo build -p engine --no-default-features` propres ; `cargo test --workspace --release` vert (engine 98, server 47, engine-wasm compile et passe aussi sur l'hôte) ; `cargo tree -p engine-wasm` ne contient pas ts-rs.
+- CI : étapes ajoutées dans `.github/workflows/ci.yml` (clippy avec `server/ts`, installation de wasm-pack si absent, `wasm-pack test --node`, `scripts/gen-types.sh && git diff --exit-code web/src/lib/types`). NON exécutée (pas de poussée possible depuis ce poste) : à vérifier au premier push, en particulier la durée de `cargo install wasm-pack` (à remplacer par une action d'installation binaire si trop lent).
+- Reste : le front charge le module (tâches 11 et 12) ; le script npm doit appeler `scripts/build-wasm.sh`.

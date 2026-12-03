@@ -1,6 +1,6 @@
 # Architecture
 
-État au 2026-12-03 (tâche 9) : crates `engine`, `xtask` et `server`.
+État au 2026-12-03 (tâche 10) : crates `engine`, `xtask`, `server` et `engine-wasm`.
 
 ## `engine::cards`
 `Card(u8)`, `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur s, h, d, c = 0..3). Sérialisé en chaîne (« As »).
@@ -27,7 +27,7 @@
 `parse_line(&SessionCtx, ligne) -> ParseResult`, appelée à chaque frappe (navigateur, tâche 10) et à l'enregistrement (serveur). Un `Parser` lit la ligne en minuscules (`to_ascii_lowercase`, pour garder les indices de caractères) jeton par jeton ; à l'intérieur d'un jeton de carte ou d'entête, les séparateurs sont sautés (`next_sig`), alors qu'ils terminent un nombre. Trois étapes : entête (`b s g m v n`, jusqu'au premier autre caractère, puis `HandState::new`), cartes du héros, jeu ; en jeu, c'est la phase du `HandState` (plus les drapeaux d'abattage) qui choisit le lecteur : action, board ou abattage. Les montants `p` lisent `current_bet()`/`street_bets()`. Les cartes explicites sont contrôlées au fil de l'eau ; les formes abrégées (`ajo`, `k72r`) ne sont résolues qu'en fin de ligne, en évitant toutes les cartes tapées. Fin de ligne : `expect` est calculé AVANT la complétion implicite (passes), puis l'enregistrement est construit. La forme canonique est reconstruite à partir des jetons lus (segments par street), jamais à partir du texte.
 
 ## Features
-`engine` : `default = ["solver"]`, `solver` (sans dépendance propre) active `equity` et `pushfold` ; servira à exclure le solveur de la build wasm.
+`engine` : `default = ["solver"]`, `solver` (sans dépendance propre) active `equity`, `pushfold` et `analysis` ; `engine-wasm` la désactive. `ts` (optionnelle `ts-rs`) ajoute les dérivations TypeScript.
 
 ## `server` (binaire axum, tâche 7)
 `build_app(AppState) -> Router` : `/api` = `/health` public + routes protégées (middleware `auth::require_login` posé sur le sous-routeur, repli JSON 404 inclus, donc une route `/api` inconnue sans en-tête répond 401 et non 404) ; tout le reste tombe sur `ServeDir(WEB_DIR)` avec repli sur `index.html`. `AppState { db, config, solver }`. Mode `Dev` : pas de contrôle. Erreurs : `ApiError` rend `{"error": message}`.
@@ -43,3 +43,7 @@
 `session_state::next_state` : fonction pure (niveau tapé s'il existe dans la session, tapis finaux ou tapis de départ « estimés », bouton suivant).
 `solver_cache::SolverCache` : `Mutex<HashMap<(S×100, q×10 000), Arc<PushFoldSolution>>>`, partagé par l'analyse (`impl PushFoldSource for &SolverCache`) et `GET /api/pushfold` (`routes/pushfold.rs`, aussi en `spawn_blocking`).
 `routes/export.rs` : relit tout (sessions, mains avec `notation` et `ctx`, décisions) en un `Export`.
+
+### Types partagés et WebAssembly (tâche 10)
+`crates/engine-wasm` : enveloppe `wasm-bindgen` de `engine::notation::parse_line` (`ctx_json` et résultat en JSON, `{"error": …}` si le contexte ne se lit pas) ; dépend de `engine` sans feature par défaut, donc ni équités, ni solveur, ni analyse (195 Ko). `scripts/build-wasm.sh` le compile vers `web/src/lib/engine-pkg/` (ignoré par git). Le front y appelle la même `parse_line` que le serveur : une seule implémentation de la notation.
+Types TypeScript : `#[cfg_attr(feature = "ts", derive(TS), ts(export))]` sur les types du moteur et de `server::models` ; `scripts/gen-types.sh` les écrit un par fichier dans `web/src/lib/types/` (versionné, vérifié en CI). La forme TS suit serde (enums externes : `"Won"`, `{ "RaiseTo": number }`). Modifier un type sérialisé impose de relancer le script et de commiter les fichiers.
