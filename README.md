@@ -42,6 +42,12 @@ Compile le moteur et vérifie le solveur sur les résultats de référence. Pour
 cargo test -p engine pushfold --release
 ```
 
+Serveur (développement) :
+
+```bash
+AUTH_MODE=dev DATABASE_URL=sqlite::memory: BIND=127.0.0.1:8080 cargo run -p server
+```
+
 <br>
 
 <div align="center">

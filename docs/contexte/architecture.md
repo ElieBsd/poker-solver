@@ -28,3 +28,8 @@
 
 ## Features
 `engine` : `default = ["solver"]`, `solver` (sans dépendance propre) active `equity` et `pushfold` ; servira à exclure le solveur de la build wasm.
+
+## `server` (binaire axum, tâche 7)
+`build_app(AppState) -> Router` : `/api` = `/health` public + routes protégées (middleware `auth::require_login` posé sur le sous-routeur, repli JSON 404 inclus, donc une route `/api` inconnue sans en-tête répond 401 et non 404) ; tout le reste tombe sur `ServeDir(WEB_DIR)` avec repli sur `index.html`. `AppState { db, config, solver }`. Mode `Dev` : pas de contrôle. Erreurs : `ApiError` rend `{"error": message}`.
+`open_db` : pool à UNE connexion (WAL, `foreign_keys`, migrations `migrations/*.sql` embarquées par `sqlx::migrate!`). Les requêtes de lecture passent donc aussi par cette connexion ; acceptable à cette échelle, à revoir si les analyses la bloquent.
+`ENGINE_VERSION` = `CARGO_PKG_VERSION+hash` ; `build.rs` prend `GIT_HASH` (env), sinon `git rev-parse --short HEAD`, sinon `unknown`, et ne fait jamais échouer la build. En Docker (tâche 14) : passer `GIT_HASH` en argument de build.

@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (fin de la tâche 6). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (fin de la tâche 7). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -9,8 +9,8 @@ Dernière mise à jour : 2026-12-03 (fin de la tâche 6). Jalon en cours : 1.1 �
 | 3 | Solveur tapis/passe heads-up | Faite, relecture indépendante : approuvée après correction (arrêt à 1e-7 bb) |
 | 4 | Moteur de règles | Faite, relecture indépendante : approuvée, remarques mineures (trois corrigées à la tâche 5) |
 | 5 | Notation de saisie | Faite, relecture indépendante : approuvée, corrections de relecture faites |
-| 6 | Analyse d'une main | Faite, relecture indépendante à venir |
-| 7 | Serveur : socle, base, authentification | à faire |
+| 6 | Analyse d'une main | Faite, relecture indépendante : approuvée, remarques mineures seulement |
+| 7 | Serveur : socle, base, authentification | Faite, relecture indépendante à venir |
 | 8 | Serveur : sessions | à faire |
 | 9 | Serveur : mains, tapis/passe, export | à faire |
 | 10 | Types partagés et module WebAssembly | à faire |
@@ -23,9 +23,8 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Prochaine étape : la tâche 7 (serveur, socle). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Prochaine étape : la tâche 8 (serveur, sessions). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
 
-- **Tâche 7, `ENGINE_VERSION` (build.rs).** Le hash Git doit avoir un repli quand `.git` est absent, par exemple au build Docker, sinon l'image ne se construit pas.
 - **Tâche 9 (cache).** Implémenter `PushFoldSource` pour le cache de solutions du serveur (`impl PushFoldSource for &SolverCache` ou équivalent) ; `analyse_hand` l'appelle au plus une fois par main.
 - **Tâches 8 à 10 (types partagés).** Les modèles serveur que le front consomme dérivent des types TypeScript (ts-rs) : prévoir une dépendance ou feature `ts` dans le crate serveur.
 - **Tâche 11 et suivantes (libellé).** Indifférence de `BbVsJam` : « PAYER ou PASSER (indifférent) » (extension du plan à la spec § 7.3, qui ne cite que « TAPIS ou PASSER » pour `SbOpen`). `best` liste simplement les deux actions.
@@ -104,6 +103,14 @@ Les temps de 12 et 15 bb sont bruités (passage unique). Le plafond n'est jamais
 ## Tâche 6 : faite
 
 `engine::analysis::analyse_hand` (feature `solver`). Vérifié le 2026-12-03 (MacBook Apple M2) :
-- `cargo test -p engine analysis` : 19 tests verts (les 14 du brief, plus S ≤ 1 : SB à tapis pour une grosse blinde entière ou moins, BB à tapis après sa blinde, source qui refuse, sérialisation JSON).
+- `cargo test -p engine analysis` : 19 tests verts (les 15 du brief, plus S ≤ 1 : SB à tapis pour une grosse blinde entière ou moins, BB à tapis après sa blinde, source qui refuse, sérialisation JSON).
 - `cargo test --workspace --release` : 98 verts, 1 ignoré (`timing`). `cargo test -p engine --no-default-features` : 72 verts. clippy `--all-targets -D warnings` (avec et sans feature) et `fmt --check` propres.
-- Reste : relecture indépendante.
+- Relecture indépendante : approuvée, remarques mineures seulement. Le relecteur a vérifié empiriquement que le BB face à une relance (ou un limp) qui n'est pas un tapis, et la seconde décision préflop de la SB, sont classés « hors du modèle ».
+
+## Tâche 7 : faite
+
+`crates/server` (axum 0.8.9, sqlx 0.9.1, tower-http 0.7.1). Vérifié le 2026-12-03 (MacBook Apple M2) :
+- `cargo test -p server` : 12 tests verts (7 du brief, plus : 404 JSON refusé en 401 sans en-tête, 4 tables migrées, suppression en cascade session → mains → décisions, 2 tests de `Config`). Rouge constaté avant implémentation (`unresolved import server`).
+- `cargo test --workspace --release` : 98 + 12 verts, 1 ignoré (`timing`). clippy `--workspace --all-targets -D warnings`, clippy engine sans feature et `fmt --check` propres.
+- Contrôle manuel : `AUTH_MODE=dev DATABASE_URL=sqlite::memory: BIND=127.0.0.1:8080 cargo run -p server`, `curl /api/health` donne `{"engine_version":"0.1.0+043ea28","status":"ok"}` ; une route hors `/api` sert `index.html` de `WEB_DIR` ; `/api/nope` donne un 404 JSON. Processus tué ensuite.
+- Reste : `GET /api/sessions` renvoie `[]` en attendant la tâche 8 ; `SolverCache` est un struct vide (tâche 9).

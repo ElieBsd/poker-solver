@@ -1,6 +1,6 @@
 # poker-solver
 
-Outil personnel d'étude du poker (NLHE, heads-up et 3 joueurs, tournoi « le gagnant rafle tout », 5 à 150 bb), usage non commercial. Workspace Rust (`crates/engine`, plus tard `crates/server`) + front SvelteKit (`web/`, à venir). UI en français ; identifiants de code en anglais. On travaille directement sur `main`, on ne pousse jamais.
+Outil personnel d'étude du poker (NLHE, heads-up et 3 joueurs, tournoi « le gagnant rafle tout », 5 à 150 bb), usage non commercial. Workspace Rust (`crates/engine`, `crates/server`) + front SvelteKit (`web/`, à venir). UI en français ; identifiants de code en anglais. On travaille directement sur `main`, on ne pousse jamais.
 
 ## Commencer ici
 
@@ -18,11 +18,14 @@ cargo clippy --workspace -- -D warnings
 cargo fmt --check
 ```
 
+Lancer le serveur (depuis la racine) : `AUTH_MODE=dev DATABASE_URL=sqlite::memory: BIND=127.0.0.1:8080 cargo run -p server` (`WEB_DIR` : dossier du front, `/app/web` par défaut). Tests : `cargo test -p server`.
+
 Tests du moteur de règles : `cargo test -p engine rules` ; de la notation : `cargo test -p engine notation` (propriétés proptest, 256 cas ; `PROPTEST_CASES=50000` pour plus). Tests du solveur en release (`cargo test -p engine pushfold --release`) ; chronométrage : `cargo test -p engine --release timing -- --ignored --nocapture`. Clippy (`--all-targets`) et fmt doivent passer à chaque commit. Node 26 / npm 11 sont dans `/opt/homebrew/bin`.
 
 ## Carte du dépôt
 
 - `crates/engine/` : cartes (`cards.rs`), classes de mains 169 (`classes.rs`), table d'équités (`equity.rs`, `data/equity169.bin`), solveur tapis/passe heads-up (`pushfold.rs`), analyse d'une main (`analysis.rs`, feature `solver`), moteur de règles d'une main (`rules.rs`) et notation de saisie (`notation.rs`, `parse_line`), tous deux hors feature `solver` : doivent compiler avec `--no-default-features`.
+- `crates/server/` : binaire axum + SQLite (`app.rs` routeur, `auth.rs` en-tête Tailscale, `db.rs`, `config.rs`, `error.rs`, `migrations/`, `build.rs` pour `ENGINE_VERSION`).
 - `crates/xtask/` : outils (`cargo run -p xtask -- gen-equity …`). `data/vendor/` : données tierces (exact.txt, licence BSD).
 - `docs/contexte/` : documentation de suivi (voir ci-dessus). `docs/research/`, `docs/superpowers/` : cadrage, spec, plan.
 - `.superpowers/` : espace de travail local, ignoré par git.

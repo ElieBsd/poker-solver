@@ -43,3 +43,9 @@ Format : date, quoi, pourquoi.
   - Au-delà de 12 bb le solveur n'est pas appelé ; `node`, `stack_bb` et `sb_post_bb` restent renseignés, `actions` et `best` sont vides.
   - `best_actions` : actions à moins de 0,01 bb (strict) du maximum, meilleure en tête. `ev_loss_bb` n'est jamais arrondi ni mis à zéro sous 0,01 : le libellé « Meilleur coup » relève de l'affichage.
   - `played` hors nœud : `raise` / `bet` (selon qu'une relance ou un tapis a déjà ouvert la street ; toute relance préflop est `raise`), `jam` pour un `AllIn` hors du nœud SbOpen.
+- 2026-12-03 (tâche 7) : serveur.
+  - Versions : axum 0.8.9, sqlx 0.9.1 (features `runtime-tokio`, `sqlite`, `migrate`, `macros`), tower-http 0.7.1 (`fs`), conformes à la spec § 3.
+  - `ENGINE_VERSION` = version de la crate + hash git court, avec repli (`GIT_HASH`, puis git, puis `unknown`) pour le build Docker (décision du contrôleur).
+  - Base : une seule connexion pour lectures et écritures (le brief ne demandait qu'une connexion d'écriture) : simple, et indispensable à la base mémoire des tests.
+  - Repli statique : `ServeDir` + `ServeFile(index.html)` répond 200 sur toute route hors `/api` (comportement SPA de la spec § 9).
+  - Messages d'erreur d'authentification en français : « Connexion requise. » (401), « Accès refusé. » (403), « Route inconnue. » (404). Non spécifiés par la spec.
