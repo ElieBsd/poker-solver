@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (fin de la tâche 10). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (fin de la tâche 11). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -13,8 +13,8 @@ Dernière mise à jour : 2026-12-03 (fin de la tâche 10). Jalon en cours : 1.1 
 | 7 | Serveur : socle, base, authentification | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 8 | Serveur : sessions | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 9 | Serveur : mains, tapis/passe, export | Faite, relecture indépendante : approuvée, remarques mineures seulement |
-| 10 | Types partagés et module WebAssembly | Faite, relecture indépendante à venir |
-| 11 | Front : socle et sessions | à faire |
+| 10 | Types partagés et module WebAssembly | Faite, relecture indépendante : corrections nécessaires (profil wasm ignoré, contrôle de fraîcheur en CI), faites au tour 1, seconde relecture propre |
+| 11 | Front : socle et sessions | Faite, relecture indépendante à venir |
 | 12 | Front : écran de saisie | à faire |
 | 13 | Front : écran de résultat et parcours de bout en bout | à faire |
 | 14 | Déploiement, sauvegardes et recette | à faire |
@@ -23,12 +23,12 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Prochaine étape : la tâche 11 (front : socle et sessions). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Prochaine étape : la tâche 12 (front : écran de saisie). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
 
 - **Tâche 11 et suivantes (libellé).** Indifférence de `BbVsJam` : « PAYER ou PASSER (indifférent) » (extension du plan à la spec § 7.3, qui ne cite que « TAPIS ou PASSER » pour `SbOpen`). `best` liste simplement les deux actions.
 - **Tâche 13 (grille).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent.
 - **Tâche 12 (fin de tournoi).** Après une main où un joueur perd tout, `ctx.stacks` contient 0 et `parse_line` renvoie `contexte_invalide` pour la main suivante : l'interface doit l'expliquer (joueur éliminé), le serveur ne bloque rien. La session ne peut pas continuer (voir question ouverte ci-dessous).
-- **Tâche 11.** Le front importe les types depuis `web/src/lib/types/` (versionnés) et le module WebAssembly depuis `web/src/lib/engine-pkg/` (artefact : `scripts/build-wasm.sh` avant `vite build`/`dev` ; à brancher dans les scripts npm et le Dockerfile de la tâche 14).
+- **Tâches 12 et 14.** Le front importe les types depuis `#lib/types/*.ts` (versionnés) et le module WebAssembly depuis `web/src/lib/engine-pkg/` (artefact : `scripts/build-wasm.sh`, ou `npm run wasm`, avant `vite build`/`dev` ; à brancher dans le Dockerfile de la tâche 14). La page `/s/[id]` est un provisoire que la tâche 12 remplace.
 - **Tâche 12 (relecture).** Les formats du plan (par exemple « pot 1 700 (8,5 bb) » affiché à la river) priment sur la maquette schématique de la spec § 10.2.
 - **Tâche 12.** Pendant la frappe d'un montant, des préfixes comme `4` ou `45` déclenchent `relance_trop_petite`. N'afficher un diagnostic dont la plage finit en fin de ligne sur un nombre qu'après un séparateur ou `Entrée` (voir pieges.md).
 - **Tâche 13, e2e Playwright.** Lancer `cargo run -p server` depuis la racine du dépôt (`WEB_DIR=web/build` est relatif).
@@ -146,3 +146,12 @@ Crate `crates/engine-wasm` (`parse_line(ctx_json, line) -> String`, `engine_vers
 - `cargo clippy --workspace --all-targets -D warnings` (avec et sans `--features server/ts`), `cargo fmt --check`, `cargo build -p engine --no-default-features` propres ; `cargo test --workspace --release` vert (engine 98, server 47, engine-wasm compile et passe aussi sur l'hôte) ; `cargo tree -p engine-wasm` ne contient pas ts-rs.
 - CI : étapes ajoutées dans `.github/workflows/ci.yml` (clippy avec `server/ts`, installation de wasm-pack si absent, `wasm-pack test --node`, `scripts/gen-types.sh && git diff --exit-code web/src/lib/types` et `git status --porcelain` vide, pour attraper aussi les fichiers non suivis). NON exécutée (pas de poussée possible depuis ce poste) : à vérifier au premier push, en particulier la durée de `cargo install wasm-pack` (à remplacer par une action d'installation binaire si trop lent).
 - Reste : le front charge le module (tâches 11 et 12) ; le script npm doit appeler `scripts/build-wasm.sh`.
+
+## Tâche 11 : faite
+
+`web/` : SvelteKit 3.4.1, Svelte 5.60, Vite 8.4, TypeScript 6.0, adapter-static (`fallback: index.html`), vitest 5. `format.ts` (`fmtChips`, `fmtBb`, `fmtEv`, `fmtPct`, `parseLevels`), `api.ts` (neuf fonctions, `ApiFailure`), page `/` (liste des sessions, formulaire « Nouvelle session » aux cinq libellés de la spec, `<label for>` liés), page provisoire `/s/[id]`, job CI `web`. Vérifié le 2026-12-03 (MacBook Apple M2, Node 26.13) :
+- Rouge : `npm test` sans `format.ts` : `Failed to resolve import "./format"`. Vert : `npm test` 8 tests (5 de format, 3 de `api.ts`).
+- `npm run check` : 0 erreur, 0 avertissement ; `npm run build` : `web/build/index.html` + `_app/`.
+- Serveur (`AUTH_MODE=dev DATABASE_URL=sqlite::memory: WEB_DIR=web/build BIND=127.0.0.1:8080 cargo run -p server`, tué ensuite) : `curl /` et `/s/1` rendent l'`index.html` du build ; `POST /api/sessions` 201 ; `GET /api/sessions` rend la session.
+- NON vérifié : le formulaire dans un navigateur (clic, `Entrée`, navigation vers `/s/{id}`), à faire visuellement par le contrôleur ; aucun test de composant. Job CI `web` écrit mais NON exécuté (aucun push possible) : à vérifier au premier push (installation de wasm-pack, `setup-node` avec cache npm).
+- Reste : rien pour la tâche. Aucun conseil ni analyse affichés sur cette page.

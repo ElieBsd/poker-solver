@@ -19,11 +19,11 @@
 <br>
 
 > [!NOTE]
-> Le projet est en phase de développement. Seul le moteur existe pour l'instant ; l'interface viendra ensuite.
+> Le projet est en phase de développement.
 
 ## Installation
 
-Il faut [Rust](https://rustup.rs) (via rustup). La bonne version s'installe toute seule au premier lancement.
+Il faut [Rust](https://rustup.rs) (via rustup ; la bonne version s'installe toute seule au premier lancement) et, pour l'interface, Node 22.17 ou plus récent avec [wasm-pack](https://rustwasm.github.io/wasm-pack/).
 
 ```bash
 git clone https://github.com/ElieBsd/poker-solver.git
@@ -47,6 +47,15 @@ Serveur (développement) :
 ```bash
 AUTH_MODE=dev DATABASE_URL=sqlite::memory: BIND=127.0.0.1:8080 cargo run -p server
 ```
+
+Interface web (développement, le serveur ci-dessus tournant sur le port 8080) :
+
+```bash
+scripts/build-wasm.sh
+cd web && npm ci && npm run dev
+```
+
+Pour servir l'interface construite par le serveur : `npm run build` dans `web/`, puis lancer le serveur avec `WEB_DIR=web/build`.
 
 <br>
 

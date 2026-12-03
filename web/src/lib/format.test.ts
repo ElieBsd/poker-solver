@@ -1,0 +1,41 @@
+import { describe, expect, test } from 'vitest';
+import { fmtBb, fmtChips, fmtEv, fmtPct, parseLevels } from './format';
+
+const NNBSP = ' ';
+const MINUS = '−';
+
+describe('format', () => {
+	test('chips', () => {
+		expect(fmtChips(6400)).toBe(`6${NNBSP}400`);
+		expect(fmtChips(950)).toBe('950');
+		expect(fmtChips(1234567)).toBe(`1${NNBSP}234${NNBSP}567`);
+	});
+	test('bb', () => {
+		expect(fmtBb(2.25)).toBe('2,25 bb');
+		expect(fmtBb(32)).toBe('32 bb');
+		expect(fmtBb(20.75, 1)).toBe('20,8 bb');
+		expect(fmtBb(1234.5)).toBe(`1${NNBSP}234,5 bb`);
+	});
+	test('ev', () => {
+		expect(fmtEv(0.5576)).toBe('+0,56 bb');
+		expect(fmtEv(-0.5)).toBe(`${MINUS}0,50 bb`);
+		expect(fmtEv(0)).toBe('0,00 bb');
+		expect(fmtEv(-0.004)).toBe('0,00 bb');
+	});
+	test('pct', () => {
+		expect(fmtPct(0.35)).toBe(`35${NNBSP}%`);
+		expect(fmtPct(0.5294)).toBe(`53${NNBSP}%`);
+		expect(fmtPct(0.5988, 1)).toBe(`59,9${NNBSP}%`);
+	});
+	test('levels', () => {
+		expect(parseLevels('25/50, 50/100,100/200')).toEqual([
+			{ sb: 25, bb: 50 },
+			{ sb: 50, bb: 100 },
+			{ sb: 100, bb: 200 }
+		]);
+		expect(parseLevels('100/50')).toBeNull();
+		expect(parseLevels('abc')).toBeNull();
+		expect(parseLevels('')).toBeNull();
+		expect(parseLevels('25/50,')).toBeNull();
+	});
+});

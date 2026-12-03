@@ -6,3 +6,5 @@ data/external/
 *.db*
 .env
 .superpowers/
+
+web/.svelte-kit/

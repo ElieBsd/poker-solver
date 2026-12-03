@@ -1,0 +1,38 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { ApiFailure, createSession, deleteHand, listSessions } from './api';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function stub(status: number, body: string) {
+	const fetchMock = vi.fn(async () => new Response(status === 204 ? null : body, { status }));
+	vi.stubGlobal('fetch', fetchMock);
+	return fetchMock;
+}
+
+test('succès : JSON décodé', async () => {
+	stub(200, '[{"id":1,"name":"a","created_at":"x","hand_count":0}]');
+	expect((await listSessions())[0].id).toBe(1);
+});
+
+test('204 sans corps', async () => {
+	stub(204, '');
+	await expect(deleteHand(3)).resolves.toBeNull();
+});
+
+test('hors 2xx : ApiFailure avec statut et corps', async () => {
+	const f = stub(422, '{"error":"Une session compte 2 ou 3 joueurs."}');
+	const err = await createSession({
+		name: 'x',
+		players: ['a'],
+		hero_index: 0,
+		start_stack: 1,
+		levels: [{ sb: 1, bb: 2 }]
+	}).catch((e) => e);
+	expect(err).toBeInstanceOf(ApiFailure);
+	expect(err.status).toBe(422);
+	expect(err.body).toEqual({ error: 'Une session compte 2 ou 3 joueurs.' });
+	expect(err.message).toBe('Une session compte 2 ou 3 joueurs.');
+	const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+	expect(url).toBe('/api/sessions');
+	expect(init.method).toBe('POST');
+});
