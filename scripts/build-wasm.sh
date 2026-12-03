@@ -3,4 +3,6 @@
 # À lancer depuis la racine du dépôt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-wasm-pack build crates/engine-wasm --release --target web --out-dir ../../web/src/lib/engine-pkg
+# Profil propre au wasm par variables d'environnement : un [profile] hors racine est ignoré par cargo,
+# et le mettre à la racine ralentirait le solveur.
+CARGO_PROFILE_RELEASE_OPT_LEVEL=s CARGO_PROFILE_RELEASE_LTO=true wasm-pack build crates/engine-wasm --release --target web --out-dir ../../web/src/lib/engine-pkg

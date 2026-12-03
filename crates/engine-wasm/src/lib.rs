@@ -9,7 +9,8 @@ fn error_json(message: String) -> String {
 }
 
 /// Analyse `line` avec le contexte `ctx_json` (un `SessionCtx` en JSON) ; rend un `ParseResult` en
-/// JSON. Si le contexte est invalide : `{"error": "..."}`.
+/// JSON. Si le contexte est invalide : `{"error": "..."}` (côté TypeScript : `{ error: string }`,
+/// à distinguer d'un `ParseResult` par la présence de `error`).
 #[wasm_bindgen]
 pub fn parse_line(ctx_json: &str, line: &str) -> String {
     match serde_json::from_str::<SessionCtx>(ctx_json) {
