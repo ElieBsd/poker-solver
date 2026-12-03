@@ -1,6 +1,6 @@
 # Architecture
 
-État au 2026-12-03 (tâche 10) : crates `engine`, `xtask`, `server` et `engine-wasm`.
+État au 2026-12-03 (tâche 12) : crates `engine`, `xtask`, `server` et `engine-wasm`.
 
 ## `engine::cards`
 `Card(u8)`, `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur s, h, d, c = 0..3). Sérialisé en chaîne (« As »).
@@ -50,3 +50,6 @@ Types TypeScript : `#[cfg_attr(feature = "ts", derive(TS), ts(export))]` sur les
 
 ### Front (tâche 11)
 `web/` : SvelteKit 3 en génération statique (`adapter-static`, `fallback: 'index.html'`, `ssr = false` dans `+layout.ts`) ; le serveur Rust sert `web/build/` et répond `index.html` à toute route hors `/api`, donc le routage est côté navigateur. En développement, Vite (`npm run dev`) relaie `/api` vers `127.0.0.1:8080`. `src/lib/api.ts` : une fonction par route, types importés de `src/lib/types/` (générés, jamais réécrits à la main), erreur hors 2xx = `ApiFailure { status, body }` (`body` : `{ error }`, `{ diagnostics }` ou null). `src/lib/format.ts` : seule source du format français des nombres (U+202F, U+2212, virgule). `src/routes/+page.svelte` : liste des sessions + formulaire de création, qui navigue vers `/s/{id}`. Tests : vitest + jsdom, fichiers `*.test.ts` à côté du code.
+
+### Écran de saisie (tâche 12)
+`/s/[id]` : `+page.ts` charge en parallèle la session (`getSession`) et le module wasm (`initEngine`, une fois par onglet) ; la page tient `session` (relue après chaque enregistrement ou changement de niveau), la ligne, le mode modification et l'aide. `HandLine` appelle `parseLine(ctx, line)` à chaque changement et dérive tout de ce seul résultat : forme canonique, diagnostics visibles (`line.ts`), relecture (`describe.reviewLines` sur `record`) et guide (`describe.guideText` sur `expect`). `record` contient déjà les passes implicites de fin de ligne : la relecture les masque, le guide lit `expect` (calculé avant complétion). Invariant : rien de ce qui est affiché pendant la frappe ne vient de l'analyse ; les résumés de la liste ne portent que sur des mains enregistrées (`HandSummary.headline`, calculé par le serveur). `HandLine` reçoit `submit` (POST ou PUT selon le mode, puis rechargement) et lève `ApiFailure` en cas de refus : un 422 affiche les diagnostics du serveur et garde la ligne. Raccourcis : `keys.ts` les décode, `HandLine` traite enregistrement, brouillon, chiffres et `Échap`, et transmet le reste à la page (`onshortcut`).

@@ -9,6 +9,7 @@
 	--fold: #4a7fd4;
 	--call: #3fa66a;
 	--raise: #d9534f;
+	--warn: #e39a2d;
 	--mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 	--sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { fmtBb, fmtChips, fmtEv, fmtPct, parseLevels } from './format';
+import { fmtBb, fmtChips, fmtEv, fmtEvLoss, fmtPct, parseLevels } from './format';
 
 const NNBSP = ' ';
 const MINUS = '−';
@@ -21,6 +21,12 @@ describe('format', () => {
 		expect(fmtEv(-0.5)).toBe(`${MINUS}0,50 bb`);
 		expect(fmtEv(0)).toBe('0,00 bb');
 		expect(fmtEv(-0.004)).toBe('0,00 bb');
+	});
+	test('ev lost: unsigned, two decimals', () => {
+		expect(fmtEvLoss(0)).toBe('0,00 bb');
+		expect(fmtEvLoss(1.0576)).toBe('1,06 bb');
+		expect(fmtEvLoss(-0.000001)).toBe('0,00 bb');
+		expect(fmtEvLoss(1234.5)).toBe(`1${NNBSP}234,50 bb`);
 	});
 	test('pct', () => {
 		expect(fmtPct(0.35)).toBe(`35${NNBSP}%`);

@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (fin de la tâche 11). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-03 (fin de la tâche 12). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -14,8 +14,8 @@ Dernière mise à jour : 2026-12-03 (fin de la tâche 11). Jalon en cours : 1.1 
 | 8 | Serveur : sessions | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 9 | Serveur : mains, tapis/passe, export | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 10 | Types partagés et module WebAssembly | Faite, relecture indépendante : corrections nécessaires (profil wasm ignoré, contrôle de fraîcheur en CI), faites au tour 1, seconde relecture propre |
-| 11 | Front : socle et sessions | Faite, relecture indépendante à venir |
-| 12 | Front : écran de saisie | à faire |
+| 11 | Front : socle et sessions | Faite, relecture indépendante : approuvée, remarques mineures seulement |
+| 12 | Front : écran de saisie | Faite, relecture indépendante à venir |
 | 13 | Front : écran de résultat et parcours de bout en bout | à faire |
 | 14 | Déploiement, sauvegardes et recette | à faire |
 
@@ -23,14 +23,14 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Prochaine étape : la tâche 12 (front : écran de saisie). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Prochaine étape : la tâche 13 (front : écran de résultat, parcours de bout en bout). Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
 
 - **Tâche 11 et suivantes (libellé).** Indifférence de `BbVsJam` : « PAYER ou PASSER (indifférent) » (extension du plan à la spec § 7.3, qui ne cite que « TAPIS ou PASSER » pour `SbOpen`). `best` liste simplement les deux actions.
 - **Tâche 13 (grille).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent.
-- **Tâche 12 (fin de tournoi).** Après une main où un joueur perd tout, `ctx.stacks` contient 0 et `parse_line` renvoie `contexte_invalide` pour la main suivante : l'interface doit l'expliquer (joueur éliminé), le serveur ne bloque rien. La session ne peut pas continuer (voir question ouverte ci-dessous).
-- **Tâches 12 et 14.** Le front importe les types depuis `#lib/types/*.ts` (versionnés) et le module WebAssembly depuis `web/src/lib/engine-pkg/` (artefact : `scripts/build-wasm.sh`, ou `npm run wasm`, avant `vite build`/`dev` ; à brancher dans le Dockerfile de la tâche 14). La page `/s/[id]` est un provisoire que la tâche 12 remplace.
-- **Tâche 12 (relecture).** Les formats du plan (par exemple « pot 1 700 (8,5 bb) » affiché à la river) priment sur la maquette schématique de la spec § 10.2.
-- **Tâche 12.** Pendant la frappe d'un montant, des préfixes comme `4` ou `45` déclenchent `relance_trop_petite`. N'afficher un diagnostic dont la plage finit en fin de ligne sur un nombre qu'après un séparateur ou `Entrée` (voir pieges.md).
+- **Tâche 14.** Le module WebAssembly (`web/src/lib/engine-pkg/`, non versionné) doit être construit par `scripts/build-wasm.sh` avant `vite build` : à brancher dans le Dockerfile. `npm test` en a aussi besoin (les tests chargent le vrai module).
+- **Tâche 13 (libellés).** `web/src/lib/labels.ts` porte `ACTION_LABEL` (déjà complet : jam, fold, call, check, limp, raise, bet), `QUALITY_LABEL` (badges de la spec § 7.2) et `bestLabel` : `result.ts` doit les réutiliser (ou les réexporter). `describe.ts` exporte aussi `cardText` (« Kh » → « K♥ »).
+- **Tâche 13 (routes et repères).** `Entrée` sur ligne vide et les lignes de la liste mènent à `/s/{id}/h/{hid}` (route à créer). `data-testid` posés : `hand-row` (lignes de la liste), `ribbon`. L'écran de résultat revient à la saisie par `Échap` (`/s/{id}`).
+- **Tâche 13 (e2e, main A).** La forme canonique garde les entêtes tapés : `v4150v9800basjd…cg` donne `b v4150 v9800 AsJd 450 f c / Kh7s2d x 350 c / 9s x x / Jc 900 c g` (vérifié par l'API le 2026-12-03). L'attente du brief (`toContainText('b AsJd 450 f c / …')`) échouera : viser `AsJd 450 f c / Kh7s2d x 350 c / 9s x x / Jc 900 c g`.
 - **Tâche 13, e2e Playwright.** Lancer `cargo run -p server` depuis la racine du dépôt (`WEB_DIR=web/build` est relatif).
 - **Tâche 14.** Passer `GIT_HASH` en argument de build Docker (`build.rs` n'a pas `.git` dans l'image), sinon la version affiche `+unknown`.
 - **Tâche 14.** L'image est construite pour `linux/amd64` sur ce poste arm64, donc en émulation. Docker est fourni ici par colima (`colima start --vm-type vz --vz-rosetta`), avec les CLI `docker`, `docker-compose` et `docker-buildx` installées par Homebrew.
@@ -149,9 +149,19 @@ Crate `crates/engine-wasm` (`parse_line(ctx_json, line) -> String`, `engine_vers
 
 ## Tâche 11 : faite
 
-`web/` : SvelteKit 3.4.1, Svelte 5.60, Vite 8.4, TypeScript 6.0, adapter-static (`fallback: index.html`), vitest 5. `format.ts` (`fmtChips`, `fmtBb`, `fmtEv`, `fmtPct`, `parseLevels`), `api.ts` (neuf fonctions, `ApiFailure`), page `/` (liste des sessions, formulaire « Nouvelle session » aux cinq libellés de la spec, `<label for>` liés), page provisoire `/s/[id]`, job CI `web`. Vérifié le 2026-12-03 (MacBook Apple M2, Node 26.13) :
+`web/` : SvelteKit 3.4.1, Svelte 5.60, Vite 8.4, TypeScript 6.0, adapter-static (`fallback: index.html`), vitest 5. `format.ts` (`fmtChips`, `fmtBb`, `fmtEv`, `fmtPct`, `parseLevels`), `api.ts` (neuf fonctions, `ApiFailure`), page `/` (liste des sessions, formulaire « Nouvelle session » aux cinq libellés de la spec, `<label for>` liés), page provisoire `/s/[id]` (remplacée à la tâche 12), job CI `web`. Vérifié le 2026-12-03 (MacBook Apple M2, Node 26.13) :
 - Rouge : `npm test` sans `format.ts` : `Failed to resolve import "./format"`. Vert : `npm test` 8 tests (5 de format, 3 de `api.ts`).
 - `npm run check` : 0 erreur, 0 avertissement ; `npm run build` : `web/build/index.html` + `_app/`.
 - Serveur (`AUTH_MODE=dev DATABASE_URL=sqlite::memory: WEB_DIR=web/build BIND=127.0.0.1:8080 cargo run -p server`, tué ensuite) : `curl /` et `/s/1` rendent l'`index.html` du build ; `POST /api/sessions` 201 ; `GET /api/sessions` rend la session.
-- NON vérifié : le formulaire dans un navigateur (clic, `Entrée`, navigation vers `/s/{id}`), à faire visuellement par le contrôleur ; aucun test de composant. Job CI `web` écrit mais NON exécuté (aucun push possible) : à vérifier au premier push (installation de wasm-pack, `setup-node` avec cache npm).
+- Vérification visuelle du contrôleur (2026-12-03, navigateur) : formulaire soumis au clavier, navigation vers `/s/1`, la liste affiche « 3 déc. 2026, 18:34 · aucune main ». Relecture indépendante : approuvée, remarques mineures seulement. Job CI `web` écrit mais NON exécuté (aucun push possible) : à vérifier au premier push (installation de wasm-pack, `setup-node` avec cache npm).
 - Reste : rien pour la tâche. Aucun conseil ni analyse affichés sur cette page.
+
+## Tâche 12 : faite
+
+Écran de saisie `/s/[id]` : `engine.ts` (chargement du wasm, `parseLine`), `keys.ts`, `describe.ts` (relecture, guide, résumé), `line.ts` (affichage différé des diagnostics, insertion au curseur, soulignement, contexte d'une main rappelée), `labels.ts` (libellés partagés avec la tâche 13), composants `Ribbon`, `HandLine` (qui inclut `ReviewBand` et `GuideBand`), `HandList`, `HelpPanel` ; `fmtEvLoss` dans `format.ts`. Vérifié le 2026-12-03 (MacBook Apple M2, Node 26.13) :
+- Rouge : `npm test` sans les modules : `Failed to resolve import "./describe"` (et `./keys`, `./engine`). Vert : `npm test` 47 tests (6 fichiers : keys 4, describe 11, line 12, HandLine 11, format 6, api 3), avec le vrai module wasm (`scripts/build-wasm.sh` d'abord).
+- `npm run check` : 0 erreur, 0 avertissement ; `npm run build` : le `.wasm` (165 523 octets) est émis dans `build/_app/immutable/assets/`.
+- Serveur release (`AUTH_MODE=dev DATABASE_URL=sqlite::memory: WEB_DIR=web/build`, tué ensuite), à `curl` seulement : `/s/1` rend `index.html` ; le `.wasm` est servi en `application/wasm` ; session à 3 joueurs + main A (`v4150v9800basjd…cg`) : tapis 8 200 / 4 050 / 8 100, résumé `NoReference` ; `s aj a` : 422 « Précise s (assorties) ou o (dépareillées) » ; brouillon accepté ; session HU + `v8000 s k9s a` : `best ["jam"]`, EV perdue 0, `ApproxModel` (le résumé affiché sera « Tapis · EV perdue 0,00 bb · ≈ Approché (modèle tapis/passe) », testé dans `describe.test.ts`).
+- NON vérifié : l'écran dans un navigateur (pas de navigateur ici) : frappe réelle, alignement du soulignement sur le texte du champ, focus après clic, raccourcis Ctrl/Cmd. À faire visuellement par le contrôleur : taper la main A en 32 caractères et comparer à la maquette de la spec § 10.2.
+- Reste : rien pour la tâche. La route `/s/{id}/h/{hid}` (ouverte par `Entrée` sur ligne vide et par la liste) vient à la tâche 13.
+

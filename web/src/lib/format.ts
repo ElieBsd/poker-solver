@@ -35,6 +35,11 @@ export function fmtEv(x: number): string {
 	return `${x < 0 ? MINUS : '+'}${s} bb`;
 }
 
+/** EV perdue : valeur absolue, deux décimales, sans signe : « 0,00 bb », « 1,06 bb ». */
+export function fmtEvLoss(x: number): string {
+	return `${fixed(Math.abs(x), 2)} bb`;
+}
+
 /** 0.35 → « 35 % » (U+202F avant %). */
 export function fmtPct(x: number, digits = 0): string {
 	return `${fixed(x * 100, digits)}${NNBSP}%`;
