@@ -28,8 +28,9 @@ test('main B : de la saisie au résultat', async ({ page }) => {
 	await expect(page.getByTestId('hand-row').first()).toContainText('Tapis');
 	const tRow = Date.now();
 	expect(tRow - t0).toBeLessThan(3000);
-	// Mesure consignée dans etat.md (spec § 12, point 1 : moins d'une seconde).
-	console.log(`main B : Entrée → résumé affiché en ${tRow - tEnter} ms`);
+	// Mesure consignée dans etat.md (spec § 12, point 1 : moins d'une seconde) ; lisible dans le
+	// rapport HTML ou par `--reporter=json`.
+	test.info().annotations.push({ type: 'Entrée → résumé (ms)', description: String(tRow - tEnter) });
 	await page.keyboard.press('Enter'); // ligne vide → résultat
 	await expect(page).toHaveURL(/\/s\/\d+\/h\/\d+$/);
 	await expect(page.getByTestId('recommended')).toHaveText('TAPIS');

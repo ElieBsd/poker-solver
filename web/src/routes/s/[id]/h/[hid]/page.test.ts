@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import * as api from '#lib/api.ts';
 import { parseLine } from '#lib/engine.ts';
 import { ctxA, ctxB, loadEngine } from '#lib/test-utils.ts';
 import type { DecisionAnalysis } from '#lib/types/DecisionAnalysis.ts';
@@ -8,8 +9,15 @@ import type { HandView } from '#lib/types/HandView.ts';
 import type { PushFoldSolution } from '#lib/types/PushFoldSolution.ts';
 import type { SessionView } from '#lib/types/SessionView.ts';
 import Page from './+page.svelte';
+import { load } from './+page';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('#lib/api.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/api.ts')>()),
+	getHand: vi.fn(),
+	getSession: vi.fn(),
+	getPushFold: vi.fn()
+}));
 
 beforeAll(loadEngine);
 beforeEach(() => vi.clearAllMocks());
@@ -190,4 +198,57 @@ test('main sans décision du héros, brouillon', () => {
 		}
 	});
 	expect(screen.getByText("Brouillon : la main n'est pas analysée.")).toBeTruthy();
+});
+
+// Tapis effectif de 20 bb : le moteur garde le nœud `SbOpen` mais n'analyse pas (pas d'actions).
+const beyond: DecisionAnalysis = {
+	...decisionB,
+	stack_bb: 20,
+	actions: [],
+	best: [],
+	ev_loss_bb: null,
+	quality: 'NoReference',
+	reason:
+		"Tapis effectif de 20 bb : au-delà de 12 bb, le modèle tapis/passe ne s'applique plus (arbres complets au jalon 1.2).",
+	exploitability_bb: null
+};
+
+type Loaded = { hand: HandView; session: SessionView; solution: PushFoldSolution | null };
+
+async function runLoad(hand: HandView): Promise<Loaded> {
+	vi.mocked(api.getHand).mockResolvedValue(hand);
+	vi.mocked(api.getSession).mockResolvedValue(session(2));
+	const params = { id: '1', hid: String(hand.id) };
+	return (await load({ params } as unknown as Parameters<typeof load>[0])) as Loaded;
+}
+
+test('chargement : une décision analysée demande la solution à son tapis effectif', async () => {
+	vi.mocked(api.getPushFold).mockResolvedValue(solution());
+	const data = await runLoad(handB());
+	expect(api.getPushFold).toHaveBeenCalledExactlyOnceWith(9, 0.5);
+	expect(data.solution).not.toBeNull();
+});
+
+test('au-delà de 12 bb : pas de résolution, la raison et la relecture, pas de grille', async () => {
+	const hand = handB({ decisions: [beyond] });
+	const data = await runLoad(hand);
+	expect(api.getPushFold).not.toHaveBeenCalled();
+	expect(data.solution).toBeNull();
+	render(Page, { props: { data } });
+	expect(screen.getByTestId('reason').textContent).toBe(beyond.reason);
+	expect(screen.getByTestId('badge').textContent).toBe('Pas de référence');
+	expect(screen.queryByTestId('recommended')).toBeNull();
+	expect(screen.queryByTestId('cell-0')).toBeNull();
+	expect(screen.getByText(/Héros \(SB\) tapis 3/)).toBeTruthy();
+});
+
+test('solution refusée par le serveur : la page reste lisible, sans grille', async () => {
+	vi.mocked(api.getPushFold).mockRejectedValue(new api.ApiFailure(422, { error: 'Hors domaine.' }));
+	const data = await runLoad(handB());
+	expect(data.solution).toBeNull();
+	render(Page, { props: { data } });
+	expect(screen.getByTestId('recommended').textContent).toBe('TAPIS');
+	expect(screen.getByTestId('ev-table').textContent).toContain('+0,56 bb');
+	expect(screen.getByTestId('ev-table').textContent).not.toContain('Toute ta range');
+	expect(screen.queryByTestId('cell-0')).toBeNull();
 });
