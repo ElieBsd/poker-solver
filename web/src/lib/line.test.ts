@@ -3,8 +3,12 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { initEngine, parseLine } from './engine';
 import {
+	appendToken,
+	cardGlue,
+	dropLastToken,
 	endsOnUnfinishedNumber,
 	insertText,
+	setHeadLetter,
 	underline,
 	visibleDiagnostics
 } from './line';
@@ -100,5 +104,61 @@ describe('underline', () => {
 			{ text: 'x', mark: null }
 		]);
 		expect(underline('', [diag(0, 0)])).toEqual([]);
+	});
+});
+
+describe('appendToken', () => {
+	test('a word gets a space unless the line is empty or ends with a separator', () => {
+		expect(appendToken('', 'As')).toBe('As');
+		expect(appendToken('b', 'As')).toBe('b As');
+		expect(appendToken('450', '1500')).toBe('450 1500');
+		expect(appendToken('basjd450cc ', 'x')).toBe('basjd450cc x');
+	});
+	test('attached cards, new street, shown cards', () => {
+		expect(appendToken('b As', 'Jd', 'attach')).toBe('b AsJd');
+		expect(appendToken('b AsJd 450 c c', 'Kh', 'street')).toBe('b AsJd 450 c c / Kh');
+		expect(appendToken('basjd450cc ', 'Kh', 'street')).toBe('basjd450cc / Kh');
+		expect(appendToken('b AsJd 450 c c / Kh', '7s', 'attach')).toBe('b AsJd 450 c c / Kh7s');
+		expect(appendToken('… c', 'Qh', 'show')).toBe('… c v Qh');
+		expect(appendToken('… c v Qh', 'Qd', 'attach')).toBe('… c v QhQd');
+	});
+});
+
+describe('cardGlue', () => {
+	test('hero cards', () => {
+		expect(cardGlue('', 'HeroCards')).toBe('word');
+		expect(cardGlue('b As', 'HeroCards')).toBe('attach');
+	});
+	test('board', () => {
+		expect(cardGlue('basjd450cc', { Board: { street: 'Flop', missing: 3 } })).toBe('street');
+		expect(cardGlue('basjd450cc / Kh', { Board: { street: 'Flop', missing: 2 } })).toBe('attach');
+		expect(cardGlue('… x x', { Board: { street: 'Turn', missing: 1 } })).toBe('street');
+	});
+	test('shown cards', () => {
+		expect(cardGlue('… x x x', 'Outcome')).toBe('show');
+		expect(cardGlue('… x x x v', 'Outcome')).toBe('word');
+		expect(cardGlue('… x x x v Qh', 'Outcome')).toBe('attach');
+	});
+});
+
+describe('dropLastToken', () => {
+	test('a card when cards are expected, else an amount, else a character', () => {
+		expect(dropLastToken(ctxA, 'b AsJd 450 c c / Kh7s2d')).toBe('b AsJd 450 c c / Kh7s');
+		expect(dropLastToken(ctxA, 'b AsJd 450 c c / Kh7s2d x 600')).toBe('b AsJd 450 c c / Kh7s2d x');
+		expect(dropLastToken(ctxA, 'b AsJd 450 c c / Kh7s2d x p50')).toBe('b AsJd 450 c c / Kh7s2d x');
+		// « 5c » n'est pas une carte : « …187 » attend une action.
+		expect(dropLastToken(ctxA, 'basjd450cckh7s2dx600 1875c')).toBe('basjd450cckh7s2dx600 1875');
+		expect(dropLastToken(ctxA, 'b AsJd 450 c c / Kh')).toBe('b AsJd 450 c c');
+		expect(dropLastToken(ctxA, 'b AsJd 1,2k')).toBe('b AsJd');
+		expect(dropLastToken(ctxA, 'b AsJd')).toBe('b As');
+	});
+});
+
+describe('setHeadLetter', () => {
+	test('replaces or inserts the head letter', () => {
+		expect(setHeadLetter('', 'g')).toBe('g');
+		expect(setHeadLetter('b', 's')).toBe('s');
+		expect(setHeadLetter('As', 's')).toBe('s As');
+		expect(setHeadLetter('m5000', 'g')).toBe('g m5000');
 	});
 });

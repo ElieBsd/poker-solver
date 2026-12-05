@@ -1,5 +1,79 @@
-// Édition de la ligne de saisie : fonctions pures, testées sans DOM.
+// Édition de la ligne de saisie : fonctions pures, testées sans DOM (contre le vrai module wasm
+// quand elles analysent la ligne).
+import { parseLine } from '#lib/engine.ts';
+import { pendingCards } from '#lib/table.ts';
 import type { Diagnostic } from '#lib/types/Diagnostic.ts';
+import type { Expect } from '#lib/types/Expect.ts';
+import type { SessionCtx } from '#lib/types/SessionCtx.ts';
+
+/**
+ * Comment un jeton s'ajoute en fin de ligne : `word` précédé d'une espace (sauf ligne vide ou
+ * finissant par un séparateur), `attach` collé, `street` après ` / `, `show` après ` v `.
+ */
+export type Glue = 'word' | 'attach' | 'street' | 'show';
+
+const TRAILING_SEPARATORS = /[\s/]+$/;
+
+export function appendToken(line: string, token: string, glue: Glue = 'word'): string {
+	switch (glue) {
+		case 'attach':
+			return line + token;
+		case 'street':
+			return `${line.replace(TRAILING_SEPARATORS, '')} / ${token}`;
+		case 'show':
+			return `${line.replace(TRAILING_SEPARATORS, '')} v ${token}`;
+		case 'word':
+			return line === '' || /[\s/]$/.test(line) ? line + token : `${line} ${token}`;
+	}
+}
+
+/** Glu d'une carte choisie au sélecteur, d'après ce que l'automate attend (spec § 4.3). */
+export function cardGlue(line: string, expect: Expect): Glue {
+	const pending = pendingCards(line, expect);
+	if (expect === 'HeroCards') return pending.length > 0 ? 'attach' : 'word';
+	if (expect === 'Outcome') {
+		if (pending.length > 0) return 'attach';
+		return /v[\s/]*$/i.test(line) ? 'word' : 'show';
+	}
+	if (typeof expect === 'object' && 'Board' in expect) {
+		return pending.length === 0 ? 'street' : 'attach';
+	}
+	return 'word';
+}
+
+const CARD_AT_END = /[2-9tjqka][shdc]$/i;
+const AMOUNT_AT_END = /(?:p\d*|\d+(?:[.,]\d+)?[kb]?)$/i;
+
+/**
+ * « ⌫ Retirer » (spec § 5.4) : une carte si la ligne sans elle attend des cartes (ce qui distingue
+ * la carte `5c` de `5` suivi de « payer »), sinon un montant, sinon un caractère ; puis les
+ * séparateurs finaux.
+ */
+export function dropLastToken(ctx: SessionCtx, line: string): string {
+	let rest: string;
+	const amount = AMOUNT_AT_END.exec(line);
+	if (CARD_AT_END.test(line) && expectsCards(parseLine(ctx, line.slice(0, -2)).expect)) {
+		rest = line.slice(0, -2);
+	} else if (amount) {
+		rest = line.slice(0, amount.index);
+	} else {
+		rest = Array.from(line).slice(0, -1).join('');
+	}
+	return rest.replace(TRAILING_SEPARATORS, '');
+}
+
+function expectsCards(expect: Expect): boolean {
+	return (
+		expect === 'HeroCards' || expect === 'Outcome' || (typeof expect === 'object' && 'Board' in expect)
+	);
+}
+
+/** Écrit ou remplace la lettre d'entête `b`/`s`/`g` en tête de ligne (choix de position, § 4.5). */
+export function setHeadLetter(line: string, letter: 'b' | 's' | 'g'): string {
+	const m = /^[\s/]*[bsg]/i.exec(line);
+	if (m) return line.slice(0, m[0].length - 1) + letter + line.slice(m[0].length);
+	return line === '' ? letter : `${letter} ${line}`;
+}
 
 /**
  * Vrai si la ligne finit sur un nombre que la frappe suivante peut encore prolonger : des

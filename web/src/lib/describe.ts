@@ -88,7 +88,6 @@ export function guideText(expect: Expect, ctx: SessionCtx, record: HandRecord | 
 			: `${STREET_LABEL[expect.Board.street]} ? (1 carte)`;
 	}
 	const { seat, legal } = expect.Action;
-	const name = (record?.players ?? ctx.players)[seat];
 	const max = legal.max_raise_to;
 	const parts =
 		legal.call !== null
@@ -98,7 +97,12 @@ export function guideText(expect: Expect, ctx: SessionCtx, record: HandRecord | 
 		parts.push(legal.call !== null ? '[nombre] relancer à…' : '[nombre] miser…');
 		parts.push(`[A] tapis ${fmtChips(max)}`);
 	}
-	return `À ${name} de parler : ${parts.join(' · ')}`;
+	return `${speakerTitle(seat, ctx, record)} : ${parts.join(' · ')}`;
+}
+
+/** « À Léa de parler » : titre de la barre d'actions et début du guide. */
+export function speakerTitle(seat: number, ctx: SessionCtx, record: HandRecord | null): string {
+	return `À ${(record?.players ?? ctx.players)[seat]} de parler`;
 }
 
 /** Seconde ligne du bandeau-guide, constante. */

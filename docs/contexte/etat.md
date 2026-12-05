@@ -247,6 +247,30 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 
 Reste : rien pour la tâche ; la page « État » affiche « Calculs » sans pourcentage (le heartbeat ne porte pas d'avancement en %, voir `decisions.md`).
 
+## Lot interface table : avancement
+
+Spec `docs/superpowers/specs/2026-12-05-interface-table-design.md` (approuvée le 2026-12-05), plan `docs/superpowers/plans/2026-12-05-interface-table.md` (5 tâches).
+
+| # | Tâche | État |
+|---|---|---|
+| 1 | Logique pure (vue de table, édition de la ligne, montants prédéfinis) | Faite, revue en attente |
+| 2 | Table et disposition | À faire |
+| 3 | Zone de commande | À faire |
+| 4 | Bouts en bout, mesure, documentation | À faire |
+| 5 | Table compacte du résultat | À faire |
+
+### Tâche 1 : faite, revue approuvée
+
+Fait (front seulement, aucun type sérialisé ni code Rust changé) : `table.ts` (`tableView`, `pendingCards`, `assumedSuits`, `sidePots`, `pickState`, `heroPosition`, `cardName`, `PICKER_RANKS`, `PICKER_SUITS`), `presets.ts` (`presets`, `previewAmount`), `line.ts` (`appendToken`, `cardGlue`, `dropLastToken`, `setHeadLetter`), `engine.parseOrError`, `describe.speakerTitle` (`guideText` s'en sert, texte inchangé). Choix dans `decisions.md` (glu des cartes adverses, dernière action, cartes supposées, pots annexes sur les jetons ramassés).
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- Rouge d'abord : `npx vitest run src/lib/table.test.ts src/lib/line.test.ts src/lib/presets.test.ts src/lib/describe.test.ts` → 4 fichiers en échec (`table.ts`, `presets.ts` introuvables ; 7 tests de `line.test.ts` et `speaker title` : fonctions absentes).
+- Vert : `npm test` 142 passés (11 fichiers), sortie sans avertissement ; `npm run check` 0 erreur, 0 avertissement. Les valeurs du brief (§ 8.1 de la spec : « Min · 1 200 », « 33 % · 1 442 », pots 12 450 / 4 500, tapis finaux 8 200 / 4 050 / 8 100…) passent telles quelles ; ajoutés : `parseOrError`, pots annexes d'une street ouverte, `pickState(null)`, constantes du sélecteur.
+- Rust inchangé, contrôles relancés : `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build -p engine --no-default-features` verts ; `cargo test --workspace` (debug) vert (moteur 211 passés, 27 ignorés ; serveur, ouvrier, xtask inchangés).
+- `scripts/build-wasm.sh` : wasm-opt refusé par le proxy (piège connu), module non optimisé suffisant.
+
+Reste : tâches 2 à 5 (composants, page, Playwright, mesure du coût par frappe).
+
 ## Jalon 1.1 « Tapis courts » (clos)
 
 | # | Tâche | État |

@@ -28,3 +28,18 @@ export function parseLine(ctx: SessionCtx, line: string): ParseResult {
 	if ('error' in out) throw new Error(out.error);
 	return out;
 }
+
+/**
+ * `parseLine` sans exception, pour la page : `error` porte le message (module non chargé,
+ * contexte illisible) et `result` vaut alors `null`.
+ */
+export function parseOrError(
+	ctx: SessionCtx,
+	line: string
+): { result: ParseResult | null; error: string } {
+	try {
+		return { result: parseLine(ctx, line), error: '' };
+	} catch (e) {
+		return { result: null, error: e instanceof Error ? e.message : String(e) };
+	}
+}

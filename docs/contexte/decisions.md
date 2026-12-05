@@ -331,3 +331,15 @@ Format : date, quoi, pourquoi.
 - **Main B des parcours du jalon 1.1** (`parcours.spec.ts`) : à 9 bb, elle est désormais lue dans l'arbre de la bibliothèque des bouts en bout (critère § 14.4 : plus de « Approché (modèle tapis/passe) »), ce que vérifie `preflop.spec.ts`. Le parcours garde son rôle (saisie au clavier → résultat → `Échap`, tapis/passe affiché de bout en bout) à 4 bb (1 600 jetons au niveau 200/400), où `SbOpen` reste le tapis/passe exact : « TAPIS », « +0,68 bb » (relevé sur le serveur le 2026-12-05), « −0,50 bb », badge « ✓ Exact · tapis/passe ».
 - **Délais** : chaque main de référence mesure `Entrée` → résumé dans la liste et `Entrée` (ligne vide) → écran de résultat (badge visible), annotés et bornés à une seconde chacun (spec § 14.4).
 - **Chromium** : `PLAYWRIGHT_CHROMIUM_PATH` (facultatif) passe un Chromium déjà installé à Playwright (`launchOptions.executablePath`) : la session cloud a Chromium 1243 alors que `@playwright/test` 1.65 attend 1255 (pas de téléchargement dans la session).
+
+## 2026-12-05 : lot interface table, tâche 1 (logique pure)
+
+- **Glu des cartes adverses** (sélecteur à l'abattage) : la première carte d'une paire après ` v ` (rien de plus si la ligne finit déjà par `v`, séparateurs compris), la seconde collée (`… c v QhQd`) ; une paire suivante reprend ` v `. `pendingCards` lit aussi un `v` collé (`…xxxvqh`).
+- **Dernière action** : effacée au changement de street et dès que la street courante est close (stades 'board', 'showdown', 'done') ; seule « Passe » reste jusqu'à la fin de la main.
+- **Cartes supposées** : celles d'un flop abrégé (`K72r`) sont cliquables comme celles d'une classe du héros (état 'assumed' : ni utilisées, ni en cours) ; une carte exacte qui les contredit les fait réaffecter par le moteur.
+- **Aucun préréglage sur une ligne en erreur** : `record` est nul, il n'y a ni mise courante ni montant à lire.
+- **Pots annexes sur les jetons ramassés seulement** (streets closes, après remboursement de la part non suivie) : calculés avec les mises d'une street ouverte, ils feraient apparaître un « pot annexe » à chaque mise qui attend une réponse (`b asjd 450 c c / kh7s2d a c` : 3 700 devant Léa et Marc, Héros à parler, un seul pot). Test `side pots only split the gathered chips, not the bets of an open street`.
+- **`allIn`** = tapis affiché nul ; au stade 'done' le tapis affiché est le tapis final, donc un joueur éliminé garde la pastille « Tapis ».
+- **Préfixe avant l'erreur encore en erreur** : vue « contexte » sans carte en cours, `beforeError` vrai.
+- **Première carte du héros en cours** : séparateurs finaux sautés (`b As ` attend encore la seconde carte, et le moteur accepte `As Jd`) ; `setHeadLetter` reconnaît aussi `B`/`S`/`G`.
+- Test de `parseOrError` placé dans `table.test.ts` (aucun fichier de test pour `engine.ts`).

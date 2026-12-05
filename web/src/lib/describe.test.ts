@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { guideText, reviewLines, summaryText } from './describe';
+import { guideText, reviewLines, speakerTitle, summaryText } from './describe';
 import { initEngine, parseLine } from './engine';
 import type { HandSummary } from './types/HandSummary';
 import type { SessionCtx } from './types/SessionCtx';
@@ -68,6 +68,12 @@ describe('review details', () => {
 	test('nothing typed preflop: no line', () => {
 		expect(reviewLines(parseLine(ctxA, 'asjd').record!)).toEqual([]);
 	});
+});
+
+test('speaker title', () => {
+	expect(speakerTitle(1, ctxA, null)).toBe('À Léa de parler');
+	const rec = parseLine(ctxA, 'basjd450fckh7s2dx350c9sxxjc900').record;
+	expect(speakerTitle(0, ctxA, rec)).toBe('À Héros de parler');
 });
 
 describe('guide details', () => {
