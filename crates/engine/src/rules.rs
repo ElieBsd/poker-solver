@@ -437,10 +437,14 @@ impl HandState {
         (0..self.n()).filter(|&s| self.can_bet(s)).count()
     }
 
-    /// Total que `seat` peut atteindre en relançant, ou `None` s'il ne peut pas relancer.
+    /// Total que `seat` peut atteindre en relançant, ou `None` s'il ne peut pas relancer. Un
+    /// adversaire ne peut répondre à une relance que s'il peut dépasser la mise courante : un
+    /// joueur qui ne peut que payer à tapis pour moins ne compte pas (comme pokerkit).
     fn raise_cap(&self, seat: usize) -> Option<u32> {
         let max = self.street_bet[seat] + self.stacks[seat];
-        let someone_can_answer = (0..self.n()).any(|s| s != seat && self.can_bet(s));
+        let someone_can_answer = (0..self.n()).any(|s| {
+            s != seat && self.can_bet(s) && self.street_bet[s] + self.stacks[s] > self.current_bet
+        });
         (max > self.current_bet && someone_can_answer).then_some(max)
     }
 
@@ -836,6 +840,31 @@ mod tests {
         assert_eq!((legal.min_raise_to, legal.max_raise_to), (None, None));
         let a = st.apply(Action::AllIn).unwrap();
         assert_eq!((a.action, a.to, a.added), (Action::Call, 300, 100));
+        assert_eq!(
+            st.phase(),
+            Phase::Board {
+                street: Street::Flop,
+                cards: 3
+            }
+        );
+    }
+
+    #[test]
+    fn no_raise_when_the_only_opponent_left_cannot_cover_the_bet() {
+        // Différentiel pokerkit (main 250) : le bouton relance à 42 et garde 6 jetons, la SB fait
+        // tapis à 498. La BB ne peut que payer : le seul adversaire qui peut encore miser n'a pas
+        // de quoi dépasser 498, il ne pourrait pas répondre à une relance.
+        let mut st = hand(&[48, 498, 750], 0, 6, 12);
+        play(&mut st, &[Action::RaiseTo(42), Action::AllIn]);
+        assert_eq!(st.phase(), Phase::Betting { seat: 2 });
+        let legal = st.legal().unwrap();
+        assert_eq!(legal.call, Some(486));
+        assert_eq!((legal.min_raise_to, legal.max_raise_to), (None, None));
+        let a = st.apply(Action::AllIn).unwrap();
+        assert_eq!((a.action, a.to, a.added), (Action::Call, 498, 486));
+        let a = st.apply(Action::Call).unwrap();
+        assert_eq!((a.seat, a.to, a.added), (0, 48, 6));
+        assert_eq!(st.stacks(), &[0, 0, 252]);
         assert_eq!(
             st.phase(),
             Phase::Board {

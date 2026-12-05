@@ -39,7 +39,7 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 11 | Serveur : bibliothèque, nœud préflop, ré-analyse | Faite, relecture indépendante : approuvée (bibliothèque échangée atomiquement, ré-analyse coalescente avec comparaison de la notation) |
 | 12 | Binaire worker | Faite, revue : deux corrections importantes (point de contrôle gardé après un 409, panne en fin de calcul), faites au tour 1, seconde relecture propre |
 | 13 | postflop-solver, étage 4 (b), selftest, bancs R1 à R4 | À faire |
-| 14 | Différentiel contre pokerkit | À faire |
+| 14 | Différentiel contre pokerkit | Faite, revue approuvée |
 | 15 | Front : écran de résultat généralisé | Faite, revue approuvée |
 | 16 | Front : page État et bouts en bout | À faire |
 | 17 | Déploiement, procédure du Mac, clôture | À faire |
@@ -221,6 +221,20 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - Pas de Playwright (tâche 16). `scripts/build-wasm.sh` : wasm-opt refusé par le proxy (piège connu), module non optimisé suffisant.
 
 Reste : bouts en bout avec une bibliothèque téléversée (tâche 16).
+
+## Tâche 14 (1.2) : faite, revue approuvée
+
+Fait : `cargo run -p xtask -- gen-phh --n <n> --seed <s> -o <fichier>` (`crates/xtask/src/phh.rs` : mains à 2 et 3 joueurs tirées par `rules::HandState`, bouton au hasard, tapis de 6 à 1 800 jetons par pas de 6, blindes 6/12, relances multiples de 6, format PHH de pokerkit ; exclusion de la spec § 13.5 suivie à la manière de pokerkit) ; `scripts/pokerkit-diff/` (`replay.py`, `requirements.txt` = pokerkit 0.7.8, README avec les commandes) ; `crates/engine/tests/pokerkit_diff.rs` (`matches_pokerkit` : rejoue par `rules`, distribue par `eval`, compare pots et tapis finaux ; `POKERKIT_DIFF_DIR` pour un autre dossier) ; 10³ mains figées dans `crates/engine/tests/data/pokerkit/` (graine 2026 : 690 abattages, 195 avec pots annexes, 9 relances exclues).
+
+**Bogue de `rules` trouvé et corrigé** : une relance était permise quand le seul adversaire qui pouvait encore miser n'avait pas de quoi dépasser la mise courante (3 joueurs ; 10 mains sur 10³ refusées par pokerkit, « There is no reason to complete, bet, or raise… »). Désormais `min_raise_to`/`max_raise_to` valent `None` et un tapis tapé devient un call (`decisions.md`). Test de régression `no_raise_when_the_only_opponent_left_cannot_cover_the_bet` (rouge avant : `(Some(750), Some(750))` au lieu de `(None, None)`). Sans effet à 2 joueurs, donc sur l'analyse préflop.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz, Python 3.13, pokerkit 0.7.8) :
+- Rouge d'abord : `matches_pokerkit` échoue (fixture absente) ; première passe sur 10³ mains : 12 divergences (10 relances refusées, ci-dessus ; 2 checks sans enjeu attendus par pokerkit, convention consignée dans `decisions.md`). Après correction : `cargo test -p engine --test pokerkit_diff` vert, 0 divergence sur 10³.
+- L'exclusion sert : générée sans elle, 4 mains sur 10³ sont refusées par pokerkit (« Short all-in cannot be raised. »).
+- **10⁵ mains** (graine 20261205 ; 69 309 abattages, 19 168 avec pots annexes, 410 relances exclues, 297 checks sans enjeu ajoutés par `replay.py`) : **0 divergence**. Durées : génération 1,3 s ; `replay.py` 178 s (un fil) ; comparaison Rust en release 0,5 s.
+- `cargo test --workspace` (debug) : vert, moteur 211 passés, 27 ignorés, `pokerkit_diff` 1, xtask 1 (`deterministic_and_well_formed`), serveur inchangé (18 + 10 + 1 + 18 + 18 + 6 + 5 + 4 + 8) ; `cargo test -p server --release` et `cargo test -p engine --release rules` / `--test pokerkit_diff` : verts. Clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` : verts. Front non relancé (le module wasm ne se construit pas ici, `pieges.md`) : le changement ne touche qu'une situation à 3 joueurs.
+
+Reste : refaire les 10³ mains figées (README du script) si `rules` ou le générateur change ; la passe de 10⁵ mains peut être relancée sur le Mac (même commande).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

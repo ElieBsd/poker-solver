@@ -1,4 +1,7 @@
-//! Outils de développement : `cargo run -p xtask -- gen-equity <exact.txt> <sortie.bin>`.
+//! Outils de développement : `cargo run -p xtask -- gen-equity <exact.txt> <sortie.bin>`,
+//! `cargo run -p xtask -- gen-phh --n <n> --seed <s> -o <fichier>` (différentiel pokerkit).
+
+mod phh;
 
 use engine::classes::{N_CLASSES, class_from_label};
 use std::process::ExitCode;
@@ -67,7 +70,8 @@ fn run() -> Result<(), String> {
             let bytes: Vec<u8> = table.iter().flat_map(|v| v.to_le_bytes()).collect();
             std::fs::write(output, bytes).map_err(|e| format!("{output} : {e}"))
         }
-        _ => Err("usage : xtask gen-equity <exact.txt> <sortie.bin>".into()),
+        [cmd, rest @ ..] if cmd == "gen-phh" => phh::run(rest),
+        _ => Err("usage : xtask gen-equity <exact.txt> <sortie.bin> | gen-phh --n <n> --seed <s> -o <fichier>".into()),
     }
 }
 
