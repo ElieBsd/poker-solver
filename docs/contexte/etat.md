@@ -32,8 +32,8 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 4 | Noyau CFR et jeux jouets | Faite, relecture indépendante : approuvée (meilleure réponse vérifiée par force brute sur Kuhn 2/3 ; NashConv uniforme Kuhn 0,916667 et Leduc 4,747222 = OpenSpiel) |
 | 5 | MCCFR, parallélisme, points de contrôle | Faite, relecture indépendante : approuvée après une passe de correction (reprise sans double allocation des tables) |
 | 6 | Arbre préflop HU et postflop abstrait | Faite, relecture indépendante : approuvée (seuils, règle des 40 %, gains terminaux et règle des 2/3 vérifiés ; mémoire 42,4 Mo à 150 bb recoupée) |
-| 7 | Jeu préflop abstrait, solveur, évaluation, stabilité | Faite, revue en attente (contrôles tapis/passe du § 13.3 verts ; sommes de stratégie passées en `f64`, écart à la spec § 7.2 consigné) |
-| 8 | Format des solutions et bibliothèque | À faire |
+| 7 | Jeu préflop abstrait, solveur, évaluation, stabilité | Faite, relecture indépendante : approuvée après une passe de correction (stabilité finale sur plafond = dernière paire doublante) ; sommes de stratégie en f64 (écart à la spec § 7.2 consigné) |
+| 8 | Format des solutions et bibliothèque | Faite, revue en attente |
 | 9 | Analyse d'une main sur l'arbre préflop | À faire |
 | 10 | Serveur : file de jobs, ouvriers, solutions | À faire |
 | 11 | Serveur : bibliothèque, nœud préflop, ré-analyse | À faire |
@@ -131,6 +131,17 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 Relecture indépendante : approuvée (seuils, règle des 40 %, gains terminaux et règle des 2/3 vérifiés ; mémoire 42,4 Mo à 150 bb recoupée). Remarques traitées à la tâche 7 : empreinte de `v1` figée par un test, `PostNode::Decision` sans `n_actions`, contrôle des gains de passe et des abattages postflop renforcé.
 
 Reste : l'arbre de comparaison GTO Wizard ne se contrôle qu'au R4.
+
+## Tâche 8 (1.2) : faite, revue en attente
+
+Fait : `preflop::solution` (`PreflopSolution`, `SolutionHeader`, `encode`/`decode`, `uniform`, `solver_key`, `sha256_hex`, `SolutionError`) et `preflop::library` (`Library`, `LibNode`, `pseudo_harmonic`) ; dépendance `zstd` 0.13 sous la feature `solver`. Choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- `cargo test -p engine --lib preflop::` : 41 passés, 2 ignorés (mesures). Nouveaux : `encode_decode_round_trip` (bit à bit, NaN compris ; octets altérés au milieu, à la fin et dans l'en-tête, fichier tronqué, texte étranger : erreur), `unknown_stability_survives_json` (stabilité et durée infinies : aller-retour), `solver_key_format`, `sha256_known_value`, `pseudo_harmonic_values` (1/6 à 1e-12, 1 en A, 0 en B), `interpolates_between_depths` (13,4 bb : EV 1,4, `depths == (13, Some(14))`), `no_interpolation_across_structure` (19,6 bb : nœud de 20 bb, égalité 19,5 : 19 bb), `holes_and_bounds`, `latest_solution_per_depth_wins`, `unknown_stability_is_infinite`. Rouge d'abord pour la bibliothèque (6 échecs, fonctions en `todo!()`) ; le format a été écrit d'un bloc avec ses tests (pas de rouge séparé).
+- Taille : `uniform(150, v1)` encodé = 685 octets (20 nœuds ; 522 octets à 5 bb, 611 à 20 bb), très en dessous de 1 Mo ; une vraie solution (valeurs non répétitives) pèsera au plus ses tableaux bruts, 20 nœuds × (2 × 169 × actions + 338) f32 ≈ 150 Ko avant compression à 150 bb.
+- `cargo test --workspace` vert (moteur 184 passés, 27 ignorés), clippy `--all-targets -D warnings`, fmt, `cargo build -p engine --no-default-features` propres. Aucun type TS modifié.
+
+Reste : le serveur (tâche 11) charge les fichiers et appelle `Library::node` ; l'ouvrier (tâche 12) appelle `encode` et `min_ram_mb` (formule dans `decisions.md`).
 
 ## Tâche 7 (1.2) : faite, revue en attente
 

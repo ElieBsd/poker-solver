@@ -4,11 +4,15 @@
 
 pub mod evaluate;
 pub mod game;
+pub mod library;
+pub mod solution;
 pub mod solve;
 pub mod tree;
 
 pub use evaluate::{Evaluation, NodeEval, Stability, evaluate, stability};
 pub use game::{At, Deal, PfState, PreflopGame};
+pub use library::{LibNode, Library, pseudo_harmonic};
+pub use solution::{PreflopSolution, SolutionError, SolutionHeader, sha256_hex, solver_key};
 pub use solve::{SolveError, SolveProgress, SolveSpec, SolveStats, solve_preflop};
 pub use tree::{
     PfAction, PfNode, PostAction, PostNode, PostflopConfig, PostflopTree, PreflopTree, Seat,

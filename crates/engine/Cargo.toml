@@ -5,7 +5,7 @@ edition = "2024"
 
 [features]
 default = ["solver"]
-solver = ["dep:serde_json", "dep:sha2"]
+solver = ["dep:serde_json", "dep:sha2", "dep:zstd"]
 ts = ["dep:ts-rs"]
 
 [dependencies]
@@ -14,6 +14,7 @@ serde_json = { version = "1", optional = true }
 sha2 = { version = "0.11", optional = true }
 thiserror = "2"
 ts-rs = { version = "12", optional = true }
+zstd = { version = "0.13", optional = true }
 
 [dev-dependencies]
 proptest = "1.12.0"
