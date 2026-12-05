@@ -8,6 +8,7 @@ import {
 	cellDetail,
 	contextLine,
 	heroCellIndex,
+	nearestNodeLabel,
 	pushFoldGrid,
 	rangeShares,
 	recommendedLabel,
@@ -348,6 +349,23 @@ const vsLimp: DecisionAnalysis = {
 	stability_bb: 0.05,
 	tree_path: 'limp'
 };
+
+describe('nœud le plus proche (décision mélangée)', () => {
+	const blendedLine = "Relance de 2,5 bb rapprochée des tailles 2 et 3 bb de l'arbre.";
+	test('libellé du chemin quand une action précédente est rapprochée', () => {
+		expect(nearestNodeLabel({ ...vsLimp, details: [blendedLine], tree_path: 'raise:2/raise:7' })).toBe(
+			'nœud le plus proche (Relance 2 → Relance 7)'
+		);
+		expect(nearestNodeLabel({ ...vsLimp, details: ['x', blendedLine], tree_path: 'limp' })).toBe(
+			'nœud le plus proche (Limp)'
+		);
+	});
+	test('rien sans mélange, hors arbre ou sans chemin', () => {
+		expect(nearestNodeLabel(vsLimp)).toBeNull();
+		expect(nearestNodeLabel({ ...vsLimp, details: [blendedLine], tree_path: null })).toBeNull();
+		expect(nearestNodeLabel({ ...vsLimp, details: [blendedLine], quality: 'Exact' })).toBeNull();
+	});
+});
 
 describe('arbre préflop : coup recommandé, verdict, badge', () => {
 	test('coups recommandés', () => {

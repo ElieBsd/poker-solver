@@ -251,3 +251,33 @@ async fn concurrent_edit_wins() {
     assert_eq!(fin["decisions"][0]["played"], "jam");
     assert_eq!(fin["decisions"], edited["decisions"]);
 }
+
+/// Une main dont l'analyse panique (bogue de la traduction ou de l'interpolation) est notée et
+/// laissée : les mains suivantes sont ré-analysées, le passage se termine et la clé analysée est
+/// écrite (pas de nouveau passage à chaque démarrage).
+#[tokio::test]
+async fn panicking_hand_is_skipped() {
+    let c = config("trivial");
+    let db = open_db(&c.database_url).await.unwrap();
+    let app = start(&db, c).await;
+    // Deux sessions identiques (la seconde main d'une session aurait d'autres tapis) ; la main
+    // qui panique est lue la première.
+    let bad = post_hand(&app, session_20bb(&app).await, "s k9s 800", false).await;
+    let good = post_hand(&app, session_20bb(&app).await, "s k9s 800", false).await;
+    assert!(bad["id"].as_i64() < good["id"].as_i64());
+    app.state
+        .reanalysis
+        .panic_on_hand(bad["id"].as_i64().unwrap());
+    app.upload_solution(TOKEN, &uniform(20.0, "trivial")).await;
+    app.wait_reanalysis().await;
+    assert_eq!(
+        hand(&app, &good["id"]).await["decisions"][0]["quality"],
+        "ApproxTree"
+    );
+    // La main en échec garde ses décisions précédentes.
+    assert_eq!(hand(&app, &bad["id"]).await["decisions"], bad["decisions"]);
+    assert_eq!(
+        analysed_key(&db).await.as_deref(),
+        Some(solver_key("trivial", &TreeConfig::v1()).as_str())
+    );
+}

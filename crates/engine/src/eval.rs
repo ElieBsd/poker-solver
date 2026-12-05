@@ -193,7 +193,7 @@ mod tests {
     #[test]
     #[ignore = "long"]
     fn seven_card_categories() {
-        let check = selftest::seven_card_categories();
+        let check = selftest::seven_card_categories(selftest::all_cores());
         println!("{} : {}", check.name, check.detail);
         assert!(check.ok, "{}", check.detail);
     }

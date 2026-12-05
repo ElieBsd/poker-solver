@@ -96,7 +96,8 @@ impl AbstractionConfig {
         expected().config.clone()
     }
 
-    /// Identifiant attendu des tables : `"unbuilt"` tant qu'elles n'ont pas été construites.
+    /// Identifiant attendu des tables : `"unbuilt"` tant qu'elles n'ont pas été construites, puis
+    /// leur identifiant (16 hex, inscrit dans `data/abstraction.json` par la campagne).
     pub fn expected_id() -> &'static str {
         &expected().id
     }
@@ -175,7 +176,29 @@ mod tests {
         );
         assert!(cfg.kmeans_iters > 0);
         assert!(cfg.validate().is_ok());
-        assert_eq!(AbstractionConfig::expected_id(), "unbuilt");
+        // `unbuilt` avant la première construction, puis l'identifiant des tables (16 hex
+        // minuscules, `tables::table_id`) : inscrire le vrai identifiant ne demande aucune
+        // modification de ce test.
+        let id = AbstractionConfig::expected_id();
+        assert!(
+            id == "unbuilt" || is_table_id(id),
+            "identifiant attendu {id:?}"
+        );
+        assert!(is_table_id("0123456789abcdef"));
+        for bad in [
+            "",
+            "trivial",
+            "0123456789ABCDEF",
+            "0123456789abcde",
+            "0123456789abcdefa",
+        ] {
+            assert!(!is_table_id(bad), "{bad:?}");
+        }
+    }
+
+    /// Format des identifiants de `TableAbstraction` : 16 chiffres hexadécimaux minuscules.
+    fn is_table_id(id: &str) -> bool {
+        id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     }
 
     #[test]

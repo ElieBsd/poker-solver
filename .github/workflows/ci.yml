@@ -26,6 +26,8 @@ jobs:
       - name: Le serveur n'embarque pas le solveur
         run: |
           if cargo tree -p server -e normal | grep postflop-solver; then exit 1; fi
+          # Témoin : les symboles sont lisibles (un binaire sans symboles passerait à vide).
+          nm -C target/release/server | grep -q 'server::'
           if nm -C target/release/server | grep -E 'solve_preflop|Mccfr|postflop_solver'; then exit 1; fi
       - run: cargo clippy --workspace --all-targets --features server/ts -- -D warnings
       # Module WebAssembly de la notation, exécuté sous Node.

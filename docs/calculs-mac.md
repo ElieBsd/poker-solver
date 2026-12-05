@@ -28,6 +28,7 @@ vague de profondeurs (les petites d'abord), puis publie :
 | Solutions (`<sha256>.pfsol`, moins de 1 Mo chacune) | branche `calculs`, dossier `solutions/` |
 | Rapports des bancs (JSON avec la machine) | branche `calculs`, dossier `mesures/` ; paragraphes markdown dans `docs/mesures-calcul.md` sur `main` |
 | Liste des profondeurs faites, remarques | branche `calculs`, `LISEZMOI.md` |
+| Binaire Linux x86_64 de l'ouvrier (R3 sur le VPS, § 7) | même release `abstraction-<id>`, pièce jointe `worker-linux-x86_64` |
 
 La branche `calculs` ne contient que ces fichiers (branche orpheline, sans le code) ; `main` reste
 sans solutions. Pour savoir ce qui existe :
@@ -44,6 +45,49 @@ git ls-tree -r --name-only origin/calculs | head     # si la branche existe
 - Sinon : repli, les tables se construisent sur le Mac (§ 2 B).
 - Branche `calculs` présente : ses solutions s'importent au § 6, ses mesures se lisent avant de
   refaire R1 et R4 (§ 4).
+
+## 0 bis. Campagne dans la session cloud (avant le Mac)
+
+Ordre à suivre par la session Claude Code cloud qui fait la première partie de la campagne
+(décision de l'utilisateur du 2026-12-05, `docs/contexte/decisions.md`, tâche 13). Machine :
+session cloud (4 vCPU x86_64, ≈ 15,7 Go) ; la noter dans chaque rapport (`--machine "session
+cloud"`). Cette décision vaut accord pour la construction des tables, R1 à R4 et une première vague
+de petites profondeurs ; tout autre calcul de plus de 30 minutes (R2 d'endurance, profondeurs
+au-delà de la première vague) attend l'accord de l'utilisateur. Le choix du contrôle § 6.4 reste le
+sien (§ 4) : sans réponse, garder le défaut de R4.
+
+1. `cargo build -p worker -p server --release`, `export PATH="$PWD/target/release:$PATH"`,
+   `worker selftest --machine "session cloud"` : tout « conforme ».
+2. **Tables** : `worker abstraction build --threads 4` (≈ 8 min, 1,1 Go) ; à la fin, il affiche
+   l'identifiant (`<id>`, 16 hex). `worker abstraction verify` le refuse tant qu'il n'est pas
+   inscrit (étape 4) : c'est normal.
+3. **Publier les tables** avant tout le reste (une session cloud peut s'arrêter) :
+   `tar -czf abstraction-<id>.tar.gz -C ~/poker-solver-data/abstraction flop.bin turn.bin
+   river.bin manifest.json`, release `abstraction-<id>` avec cette archive (`gh release create`).
+   Y joindre `target/release/worker` renommé `worker-linux-x86_64` (R3, § 7).
+4. **Inscrire l'identifiant** dans `crates/engine/data/abstraction.json` (champ `id`), commit seul
+   sur `main` (`chore(engine): identifiant des tables d'abstraction`) ; les tests passent sans
+   modification (le test accepte `unbuilt` ou un identifiant de 16 hex). Recompiler
+   (`cargo build -p worker -p server --release`) puis `worker abstraction verify` : conforme.
+5. **Mesures** (§ 4) : R1 (`worker bench r1 --threads 2,4 --machine "session cloud"`), R2 sans
+   endurance (`worker bench r2 --max-ram-mb 12000 --machine "session cloud"`), R4 (`worker bench
+   r4 --depths 5,10,20 --threads 1,2,4 --machine "session cloud"`, jusqu'à 3 à 4 h avec les
+   plafonds par défaut). Les rapports sont réécrits après chaque mesure (`"complete": false`
+   jusqu'à la fin) : un arrêt ne perd que la mesure en cours. **R4 sort avec le code 3 si l'arbre
+   GTO Wizard est en « ÉCHEC »** : arrêter la campagne là et le montrer à l'utilisateur, sans
+   toucher aux valeurs attendues.
+6. **Première vague** : serveur local (§ 3, `WORKER_TOKENS=cloud:<jeton>`), jobs des petites
+   profondeurs d'abord (`{"kind":"preflop","depths":[5,6,7,8,9,10]}`, § 5), puis
+   `worker run --name cloud --threads 4 --ram-mb 12000`. S'arrêter (Ctrl+C) avant la fin de la
+   session : les points de contrôle restent dans la session et sont perdus avec elle, seules les
+   solutions finies comptent.
+7. **Publier sur `calculs`** (branche orpheline, sans le code) : `git worktree add --orphan -b
+   calculs ../poker-solver-calculs` (ou `git worktree add -B calculs ../poker-solver-calculs
+   origin/calculs` si elle existe), y copier `~/poker-solver-data/solutions/*.pfsol` dans
+   `solutions/` et les rapports JSON dans `mesures/`, écrire `LISEZMOI.md` (profondeurs faites,
+   machine, remarques), commit, `git -C ../poker-solver-calculs push -u origin calculs`. Les
+   paragraphes markdown des rapports vont dans `docs/mesures-calcul.md` sur `main` (`docs: mesures
+   …`), l'état dans `docs/contexte/etat.md`.
 
 ## 1. Préparer le Mac
 
@@ -65,6 +109,10 @@ Jeton de l'ouvrier, une fois (jamais dans git ni dans l'historique du shell) :
 openssl rand -hex 32 > ~/.poker-solver-token && chmod 600 ~/.poker-solver-token
 export WORKER_TOKEN=$(cat ~/.poker-solver-token)   # lu par worker run et push-mirror
 ```
+
+L'`export` ne vaut que pour ce terminal : le refaire dans chaque nouveau terminal (§ 6, § 8),
+sinon `worker run` et `push-mirror` s'arrêtent sur « the following required arguments were not
+provided: --token ».
 
 `worker selftest --machine "Mac M2"` (≈ 1 min) : mains de 7 cartes, indexeurs, étage 4 (b) ; tout
 doit être « conforme ». Rapport dans `~/poker-solver-data/mesures/`.
@@ -156,21 +204,36 @@ de la campagne), pas aux contrôles de valeurs déjà faits.
   par `--max-seconds`, 1 800 s par défaut, deux graines par profondeur plus l'arbre GTO Wizard) :
   `worker bench r4 --depths 5,10,20 --threads 1,2,4 --machine "Mac M2"`. Exemple plus court à
   proposer : `--max-seconds 600 --gtow-max-seconds 600`. L'arbre GTO Wizard à 10 bb (spec § 13.6) :
-  « ÉCHEC » s'affiche et se montre à l'utilisateur, sans rien changer aux valeurs attendues.
+  « ÉCHEC » s'affiche en fin de sortie et **la commande sort avec le code 3** ; la campagne s'arrête
+  là et le résultat se montre à l'utilisateur, sans rien changer aux valeurs attendues.
+
+Chaque banc réécrit son rapport JSON après chaque mesure (`"complete": false` et « Rapport
+partiel » à la fin du paragraphe markdown) puis une dernière fois à la fin (`"complete": true`) :
+un arrêt (mémoire, veille, fin de session) ne perd que la mesure en cours ; R4 affiche aussi la
+ligne markdown de chaque profondeur dès qu'elle est mesurée.
 
 ### Contrôle de l'abstraction (spec § 6.4) : choix de l'utilisateur
 
-Mesuré à la tâche 13 (estimations `memory_usage()` de `postflop-solver` en 16 bits) : à 20 bb,
-le contrôle demande **≈ 14 Gio pour `Ks7d2c` et `Td9c8s`, ≈ 4 Gio pour `9h6h3h`** ; à 10 bb,
-6,2 et 1,8 Gio ; à 6 bb, 2,5 et 0,7 Gio. Par défaut (`--check-depth 20 --check-ram-mb 2500`), les
-trois flops sont sautés sur le Mac et listés dans le rapport. Options, **à présenter sans
-choisir** :
+Mesuré à la tâche 13 (estimations `memory_usage()` de `postflop-solver` en 16 bits, ranges de
+l'abstraction triviale) : à 20 bb, le contrôle demande **≈ 14 Gio pour `Ks7d2c` et `Td9c8s`,
+≈ 4 Gio pour `9h6h3h`** ; à 10 bb, 6,2 et 1,8 Gio ; à 6 bb, 2,5 et 0,7 Gio.
+`--check-ram-mb` est le budget **du processus entier** pendant le contrôle : un flop n'est lancé
+que si l'estimation (+ 2 %) tient dans ce budget moins ce que le processus occupe déjà (tables
+d'abstraction, stratégie de la solution étudiée : ≈ 1 Gio à 20 bb, affiché sur la ligne « sauté »)
+moins une marge de 512 Mio. Par défaut (`--check-depth 20 --check-ram-mb 2500`), les trois flops
+sont sautés sur le Mac et listés dans le rapport. Le contrôle ne se lance que par
+`worker bench r4` (sur une autre machine : `worker bench r4 --depths 20 --check-depth 20 …`).
+Options, **à présenter sans choisir** :
 
-1. le lancer à 20 bb sur une machine d'au moins 16 Go : le PC (16 Go), ou la session cloud
-   (15 Go : `9h6h3h` tient, les deux autres sont à la limite et peuvent ne pas tenir) avec
-   `--check-ram-mb 14500` ;
-2. une profondeur plus petite sur le Mac : `--check-depth 6` (2,5 / 0,7 Gio, tient dans
-   2 500 Mio) ou `--check-depth 10 --check-ram-mb 6500` si le réseau de neurones ne tourne pas ;
+1. à 20 bb sur une machine de 16 Go : `9h6h3h` passe (`--check-ram-mb 6000`) ; `Ks7d2c` et
+   `Td9c8s` demandent ≈ 15,5 à 16 Gio avec le processus et la marge : ni le PC (16 Go) ni la
+   session cloud (15,7 Go, `--check-ram-mb 14000` pour laisser ≈ 1,7 Go au système) ne les font,
+   ils sont sautés. Le PC sous WSL2 n'a par défaut que la moitié de la RAM de Windows (8 Go) :
+   `memory=14GB` dans `%UserProfile%\.wslconfig`, puis `wsl --shutdown` ;
+2. une profondeur plus petite : `--check-depth 6` (`9h6h3h` dans 2 500 Mio sur le Mac ; les deux
+   autres avec `--check-ram-mb 4000` si le réseau de neurones ne tourne pas), ou `--check-depth 10`
+   (`9h6h3h` avec `--check-ram-mb 3500` ; les trois avec `--check-ram-mb 9000` sur le PC ou dans la
+   session cloud) ;
 3. garder le défaut (flops sautés) et le noter comme non fait.
 
 ### Présenter l'extrapolation (avant toute campagne)
@@ -203,13 +266,18 @@ curl -s -X POST http://127.0.0.1:8080/api/jobs -H 'Content-Type: application/jso
 1. **Importer ce que la session cloud a calculé** (si la branche `calculs` existe) :
 
    ```bash
-   git worktree add ../poker-solver-calculs origin/calculs     # ou : git -C ../poker-solver-calculs pull
+   git worktree add -B calculs ../poker-solver-calculs origin/calculs   # la première fois
+   git -C ../poker-solver-calculs pull                                   # les fois suivantes
    worker push-mirror --server http://127.0.0.1:8080 --dir ../poker-solver-calculs/solutions
    ```
 
-   Attendu : « téléversée » ou « déjà présente » pour chaque fichier. « ignorée (autre
+   Attendu : « téléversée » pour chaque nouveau fichier, les autres comptés « déjà présent(s) »
+   dans le bilan final. « ignorée (autre
    solver_key) » : tables ou arbre différents de ceux du serveur ; s'arrêter et comprendre (le
-   plus souvent : binaires non recompilés après le `git pull` d'`abstraction.json`).
+   plus souvent : binaires non recompilés après le `git pull` d'`abstraction.json`). Importer avant
+   de lancer l'ouvrier (étape 3) : une solution téléversée sous le nom `mac` ne solde pas le job
+   que l'ouvrier `mac` est en train de calculer pour la même profondeur, qui serait calculé pour
+   rien.
 2. **Créer les jobs** des profondeurs validées (§ 5).
 3. **Lancer l'ouvrier** sous `caffeinate -i` (pas de veille tant qu'il tourne ; garder le Mac
    branché et l'écran ouvert, fermer le capot met quand même en veille) :
@@ -223,8 +291,13 @@ curl -s -X POST http://127.0.0.1:8080/api/jobs -H 'Content-Type: application/jso
    de zéro.
 4. **Interrompre** : Ctrl+C une fois (point de contrôle écrit, job rendu à la file, sortie) ; la
    même commande reprend plus tard au point de contrôle (« Reprise au point de contrôle
-   (itération N). »). Un arrêt brutal (veille, coupure) ne perd que les 10 dernières minutes : le
-   job revient en file à l'expiration du bail (2 min) et reprend au dernier point de contrôle.
+   (itération N). »). Un arrêt brutal (veille, coupure, terminal fermé) ne perd que les 10
+   dernières minutes : le job revient en file à l'expiration du bail (2 min) et reprend au dernier
+   point de contrôle. Attendre ces 2 minutes avant de relancer `worker run` : relancé plus tôt,
+   l'ouvrier prend d'abord la profondeur suivante et ne reprend le job interrompu qu'après elle.
+   Un ouvrier qui reste « En attente d'un job… » alors que la page « État » montre des jobs en
+   file : comparer la `solver_key` qu'il affiche au démarrage à celle du serveur ; différentes =
+   binaires d'un autre commit (recompiler les deux après `git pull`).
 5. **Suivre** : page « État » ou `/api/status` (profondeurs « calculées », job en cours, itérations,
    stabilité, reste estimé).
 6. **Publier les solutions du Mac** (facultatif, pour une autre machine ou une nouvelle session
@@ -232,16 +305,22 @@ curl -s -X POST http://127.0.0.1:8080/api/jobs -H 'Content-Type: application/jso
    (autorisé par la décision du 2026-12-05) :
 
    ```bash
+   # Sans branche calculs publiée (pas de worktree au § 6.1) : la créer orpheline, une fois.
+   #   git worktree add --orphan -b calculs ../poker-solver-calculs
+   #   mkdir -p ../poker-solver-calculs/solutions ../poker-solver-calculs/mesures
    cp ~/poker-solver-data/solutions/*.pfsol ../poker-solver-calculs/solutions/
    cp ~/poker-solver-data/mesures/*.json ../poker-solver-calculs/mesures/
    git -C ../poker-solver-calculs add solutions mesures
    git -C ../poker-solver-calculs commit -m "calculs: solutions et mesures du Mac"
-   git -C ../poker-solver-calculs push origin HEAD:calculs
+   git -C ../poker-solver-calculs push -u origin calculs
    ```
 
 Profondeurs au-delà du budget ou à accélérer : le PC (16 Go, WSL2 s'il est sous Windows) lance
-le même `worker run` vers le même serveur (adresse Tailscale du Mac, ou du VPS une fois
-redéployé), avec son propre nom et son jeton (`WORKER_TOKENS=mac:…,pc:…` côté serveur).
+le même `worker run` vers le même serveur, avec son propre nom et son jeton
+(`WORKER_TOKENS=mac:…,pc:…` côté serveur). Le serveur local du § 3 n'écoute que sur
+`127.0.0.1` : viser le VPS une fois redéployé (§ 8), ou relancer le serveur du Mac avec
+`BIND=<adresse Tailscale du Mac>:8080` (jamais `0.0.0.0`) et donner au PC
+`--server http://<adresse Tailscale du Mac>:8080`.
 
 ## 7. R3 sur le VPS (accord de l'utilisateur ; mesure, pas pré-calcul)
 
@@ -257,7 +336,7 @@ mkdir -p /tmp/r3
 docker run --rm --memory 900m --memory-swap 900m --cpus 2 -v "$PWD/worker:/worker:ro" \
   -v /tmp/r3:/out ubuntu:24.04 /worker --data-dir /out bench r3 --max-ram-mb 900 --machine "VPS OVH"
 cat /tmp/r3/mesures/*.json      # rapport ; recopier le paragraphe markdown affiché
-rm -rf /tmp/r3 worker           # rien ne reste sur le VPS
+sudo rm -rf /tmp/r3 worker      # rien ne reste sur le VPS (fichiers écrits par root dans le conteneur)
 ```
 
 (`sudo` devant `docker` sur le VPS, voir `docs/deploiement.md`.) Session cloud, à blanc : turn à
@@ -278,14 +357,18 @@ SPR 5 et 10 en 1,3 et 2,4 s, river instantanée, sous 40 Mio.
    volume ; les solutions ne sont pas dans la réplique Litestream, seule la base l'est) :
 
    ```bash
+   export WORKER_TOKEN=$(cat ~/.poker-solver-token)   # nouveau terminal : à refaire
    S=https://<machine>.<tailnet>.ts.net:10000
    worker push-mirror --server $S
+   # Seulement si la branche calculs existe (worktree du § 6.1) :
    worker push-mirror --server $S --dir ../poker-solver-calculs/solutions
    ```
 
    Attendu : « push-mirror : N fichier(s), N téléversé(s) … 0 ignoré(s) …, 0 erreur(s). » ;
    les profondeurs passent « calculées » sur la page « État » et les mains déjà saisies sont
-   ré-analysées d'elles-mêmes.
+   ré-analysées d'elles-mêmes. Après une perte du volume (base restaurée par Litestream, fichiers
+   perdus), les solutions que la base connaissait sont comptées « déjà présent(s) » alors que le
+   serveur a réécrit leur fichier : le vérifier sur la page « État » (profondeurs « calculées »).
 5. Pour la suite de la campagne, l'ouvrier peut viser directement le VPS
    (`worker run --server $S …`) ; le VPS ne calcule rien, il reçoit.
 

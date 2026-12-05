@@ -1,6 +1,7 @@
 //! Binaire `worker` (spec 1.2 § 10.4) : voir `worker --help`.
 
 use clap::{Parser, Subcommand};
+use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -86,7 +87,7 @@ enum Command {
     },
     /// Contrôles longs : mains de 7 cartes, indexeurs, étage 4 (b) (quelques minutes).
     Selftest {
-        /// Fils de l'étage 4 (b) (les autres contrôles prennent tous les cœurs).
+        /// Fils des contrôles (tous les cœurs par défaut).
         #[arg(long)]
         threads: Option<usize>,
         #[command(flatten)]
@@ -273,6 +274,27 @@ fn save_report(
     Ok(())
 }
 
+/// Code de sortie de `worker bench r4` quand l'arbre GTO Wizard est en « ÉCHEC » (spec § 13.6 :
+/// un échec arrête la campagne).
+const EXIT_GTOW_FAILED: u8 = 3;
+
+/// Sortie d'un banc : rapport partiel réécrit après chaque mesure (`complete` faux) dans le
+/// fichier du rapport final, qui le remplace à la fin.
+fn bench_out(data: &DataDir, bench: &str, out: Option<PathBuf>) -> (PathBuf, impl FnMut(&Value)) {
+    let out = out.unwrap_or_else(|| default_out(&data.root, bench));
+    let path = out.clone();
+    let mut announced = false;
+    let partial = move |r: &Value| match write_report(r, &path) {
+        Ok(()) if !announced => {
+            println!("Rapport partiel tenu à jour dans {}.", path.display());
+            announced = true;
+        }
+        Ok(()) => {}
+        Err(e) => eprintln!("Rapport partiel non écrit : {e}"),
+    };
+    (out, partial)
+}
+
 fn bench(which: BenchCmd, data: &DataDir) -> Result<ExitCode, String> {
     match which {
         BenchCmd::R1 {
@@ -288,8 +310,9 @@ fn bench(which: BenchCmd, data: &DataDir) -> Result<ExitCode, String> {
                 max_iterations,
                 max_seconds,
             };
-            let r = worker::bench::r1(&opts, &machine(report.machine.as_deref()))?;
-            save_report(data, "r1", report.out, &r)?;
+            let (out, mut partial) = bench_out(data, "r1", report.out);
+            let r = worker::bench::r1(&opts, &machine(report.machine.as_deref()), &mut partial)?;
+            save_report(data, "r1", Some(out), &r)?;
         }
         BenchCmd::R2 {
             max_ram_mb,
@@ -308,8 +331,9 @@ fn bench(which: BenchCmd, data: &DataDir) -> Result<ExitCode, String> {
                 max_iterations,
                 max_seconds,
             };
-            let r = worker::bench::r2(&opts, &machine(report.machine.as_deref()))?;
-            save_report(data, "r2", report.out, &r)?;
+            let (out, mut partial) = bench_out(data, "r2", report.out);
+            let r = worker::bench::r2(&opts, &machine(report.machine.as_deref()), &mut partial)?;
+            save_report(data, "r2", Some(out), &r)?;
         }
         BenchCmd::R3 {
             threads,
@@ -322,8 +346,9 @@ fn bench(which: BenchCmd, data: &DataDir) -> Result<ExitCode, String> {
                 max_ram_mb,
                 max_iterations,
             };
-            let r = worker::bench::r3(&opts, &machine(report.machine.as_deref()))?;
-            save_report(data, "r3", report.out, &r)?;
+            let (out, mut partial) = bench_out(data, "r3", report.out);
+            let r = worker::bench::r3(&opts, &machine(report.machine.as_deref()), &mut partial)?;
+            save_report(data, "r3", Some(out), &r)?;
         }
         BenchCmd::R4 {
             depths,
@@ -361,8 +386,22 @@ fn bench(which: BenchCmd, data: &DataDir) -> Result<ExitCode, String> {
                 gtow_max_seconds,
                 ..R4Options::default()
             };
-            let r = worker::r4::r4(&opts, abstraction, &machine(report.machine.as_deref()))?;
-            save_report(data, "r4", report.out, &r)?;
+            let (out, mut partial) = bench_out(data, "r4", report.out);
+            let r = worker::r4::r4(
+                &opts,
+                abstraction,
+                &machine(report.machine.as_deref()),
+                &mut partial,
+            )?;
+            save_report(data, "r4", Some(out), &r)?;
+            if worker::r4::gtow_ok(&r) != Some(true) {
+                eprintln!(
+                    "\nÉCHEC de l'arbre GTO Wizard à 10 bb (spec § 13.6) : la campagne s'arrête \
+                     ici ; montrer ce résultat à l'utilisateur, sans changer les valeurs \
+                     attendues (code de sortie {EXIT_GTOW_FAILED})."
+                );
+                return Ok(ExitCode::from(EXIT_GTOW_FAILED));
+            }
         }
     }
     Ok(ExitCode::SUCCESS)

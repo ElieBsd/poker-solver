@@ -181,6 +181,25 @@ test('interrogation toutes les 5 s, arrêtée en quittant la page', async () => 
 	expect(api.getStatus).toHaveBeenCalledTimes(2);
 });
 
+test('réponses dans le désordre : la plus ancienne ne remplace pas la plus récente', async () => {
+	vi.useFakeTimers();
+	let resolveSlow: (s: StatusView) => void = () => {};
+	const slow = new Promise<StatusView>((r) => (resolveSlow = r));
+	vi.mocked(api.getStatus)
+		.mockReturnValueOnce(slow)
+		.mockResolvedValueOnce(status({ workers: [] }));
+	render(Page, { props: { data: data() } });
+	// Interrogation lente (première), puis un bouton relit la vue (seconde, rapide).
+	await vi.advanceTimersByTimeAsync(5000);
+	await fireEvent.click(screen.getByRole('button', { name: 'Lancer' }));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(api.getStatus).toHaveBeenCalledTimes(2);
+	expect(screen.getByText('Aucun ouvrier connecté.')).toBeTruthy();
+	resolveSlow(status());
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.getByText('Aucun ouvrier connecté.')).toBeTruthy();
+});
+
 test('serveur injoignable : message, puis la page se remplit au tour suivant', async () => {
 	vi.useFakeTimers();
 	render(Page, { props: { data: data(null, 'Erreur 502') } });

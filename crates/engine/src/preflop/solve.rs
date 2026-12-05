@@ -341,7 +341,15 @@ fn solve_sliced(
             rate = Some(done as f64 / dt);
         }
         if path.is_some() && last_checkpoint.elapsed().as_secs_f64() >= spec.checkpoint_every_s {
-            save(&m, &mut st, &last)?;
+            // Point de contrôle périodique : un échec (disque plein, droits) ne jette pas les
+            // heures déjà calculées ; nouvel essai à l'intervalle suivant. Seul celui de l'arrêt
+            // demandé doit réussir.
+            if let Err(e) = save(&m, &mut st, &last) {
+                eprintln!(
+                    "Point de contrôle non écrit ({e}) : nouvel essai dans {} s.",
+                    spec.checkpoint_every_s.round()
+                );
+            }
             last_checkpoint = Instant::now();
         }
         progress(&SolveProgress {
@@ -568,6 +576,33 @@ mod tests {
         };
         let (e, _, _) = solve(&other, Some(&dir), None);
         assert_eq!(e, solve(&other, None, None).0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Un point de contrôle périodique qui ne s'écrit pas (disque plein, droits) ne fait pas
+    /// échouer le calcul : nouvel essai à l'intervalle suivant, même résultat qu'un calcul sans
+    /// point de contrôle.
+    #[test]
+    fn failed_periodic_checkpoint_does_not_fail_the_solve() {
+        let dir = temp_dir("unwritable");
+        let sp = spec(6.0, TreeConfig::v1());
+        let path = dir.join(sp.checkpoint_name());
+        let stop = AtomicBool::new(false);
+        // Après le premier point de contrôle (écrit), son chemin devient un dossier non vide :
+        // les écritures suivantes échouent (renommage sur un dossier).
+        let mut blocked = false;
+        let mut on_progress = |_: &SolveProgress| {
+            if !blocked && path.is_file() {
+                std::fs::remove_file(&path).unwrap();
+                std::fs::create_dir_all(path.join("x")).unwrap();
+                blocked = true;
+            }
+        };
+        let (e, s) = solve_sliced(&sp, trivial(), Some(&dir), &stop, &mut on_progress, SLICE_S)
+            .expect("calcul mené à son terme malgré les points de contrôle refusés");
+        assert!(blocked, "point de contrôle bloqué pendant le calcul");
+        assert_eq!(s.iterations, 8_000);
+        assert_eq!(e, solve(&sp, None, None).0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -237,6 +237,19 @@ export function treeGrid(view: PreflopNodeView, side: 'hero' | 'villain'): Grid 
 	};
 }
 
+/**
+ * Décision lue sur deux nœuds mélangés (une action précédente rapprochée de deux tailles de
+ * l'arbre, ligne « … rapprochée … » des détails) : la table d'EV est mélangée, la grille montre
+ * seulement le nœud de poids ≥ 0,5 (`tree_path`). Libellé « nœud le plus proche (Relance 2 →
+ * Relance 7) » pour le titre de la grille ; null sans mélange.
+ */
+export function nearestNodeLabel(d: DecisionAnalysis): string | null {
+	if (d.quality !== 'ApproxTree' || d.tree_path === null) return null;
+	if (!d.details.some((line) => line.includes(' rapprochée '))) return null;
+	const path = d.tree_path === '' ? 'racine' : d.tree_path.split('/').map(actionShort).join(' → ');
+	return `nœud le plus proche (${path})`;
+}
+
 /** « Toute ta range » : part de chaque action, pondérée par les combos et le poids d'atteinte. */
 export function rangeShares(grid: Grid): number[] | null {
 	if (grid.reach) return null;

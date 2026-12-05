@@ -436,7 +436,7 @@ pub async fn upload(
         state.library.offer(id, std::sync::Arc::new(solution))
     } else if written {
         let loaded = load_all(&state.db, &state.config.solutions_dir, &state.solver_key).await;
-        state.library.replace(loaded);
+        state.library.merge(loaded);
         true
     } else {
         false

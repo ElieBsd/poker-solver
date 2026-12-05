@@ -55,10 +55,21 @@ impl LibraryState {
         self.by_depth.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Remplace tout (au démarrage, ou après réécriture d'un fichier perdu).
+    /// Remplace tout (au démarrage).
     pub fn replace(&self, loaded: Vec<Loaded>) {
         let mut by_depth = self.lock();
         by_depth.clear();
+        for (id, s) in loaded {
+            offer_in(&mut by_depth, id, s);
+        }
+        self.publish(&by_depth);
+    }
+
+    /// Ajoute un dossier relu (après réécriture d'un fichier perdu) sans rien retirer : une
+    /// solution acceptée par `offer` entre la lecture du dossier et cet appel reste retenue
+    /// (la plus récente de chaque profondeur gagne, comme dans `offer`).
+    pub fn merge(&self, loaded: Vec<Loaded>) {
+        let mut by_depth = self.lock();
         for (id, s) in loaded {
             offer_in(&mut by_depth, id, s);
         }
@@ -227,5 +238,20 @@ mod tests {
         assert_eq!(lib.get().depths(), vec![30.0]);
         assert_eq!(lib.get().node(30.0, "").unwrap().ev[0], 5.0);
         assert!(lib.approx_bytes() > 169 * 4);
+    }
+
+    /// Relecture du dossier après un fichier perdu, concurrente d'un nouveau téléversement : la
+    /// solution offerte entre la lecture et la fusion reste (elle était perdue avec `replace`).
+    #[test]
+    fn merge_keeps_a_concurrent_offer() {
+        let lib = LibraryState::new();
+        lib.replace(vec![(1, marked(20.0, 1.0))]);
+        // Dossier relu ici (lignes 1 et 2) ; pendant ce temps, la ligne 3 est acceptée.
+        let reread = vec![(1, marked(20.0, 1.0)), (2, marked(13.0, 2.0))];
+        assert!(lib.offer(3, marked(20.0, 3.0)));
+        lib.merge(reread);
+        assert_eq!(lib.get().depths(), vec![13.0, 20.0]);
+        assert_eq!(lib.get().node(20.0, "").unwrap().ev[0], 3.0);
+        assert_eq!(lib.get().node(13.0, "").unwrap().ev[0], 2.0);
     }
 }

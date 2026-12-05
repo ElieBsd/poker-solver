@@ -687,7 +687,7 @@ fn offline_solve_writes_solution() {
 }
 
 /// Contrôles factices (les vrais durent plusieurs minutes) : un contrôle conforme.
-fn fake_selftest() -> Value {
+fn fake_selftest(_threads: usize) -> Value {
     let check = engine::selftest::Check {
         name: "Contrôle factice".into(),
         ok: true,

@@ -429,6 +429,27 @@ test('arbre préflop : G montre la range adverse au nœud', async () => {
 	expect(screen.getByText('Grille 13×13 : ta stratégie')).toBeTruthy();
 });
 
+test('arbre préflop : décision mélangée (action précédente rapprochée) → grille « nœud le plus proche »', async () => {
+	const blended: DecisionAnalysis = {
+		...vsLimp,
+		details: ["Relance de 2,5 bb rapprochée des tailles 2 et 3 bb de l'arbre."],
+		tree_path: 'raise:2'
+	};
+	render(Page, {
+		props: {
+			data: {
+				hand: handTree({ decisions: [blended] }),
+				session: session(2),
+				solution: null,
+				nodes: [vsLimpNode()]
+			}
+		}
+	});
+	expect(screen.getByText('Grille 13×13 : ta stratégie · nœud le plus proche (Relance 2)')).toBeTruthy();
+	await key('g');
+	expect(screen.getByText('Grille 13×13 : range adverse · nœud le plus proche (Relance 2)')).toBeTruthy();
+});
+
 test('arbre préflop : infobulle avec la stabilité et les deux détails', () => {
 	render(Page, {
 		props: { data: { hand: handTree(), session: session(2), solution: null, nodes: [vsLimpNode()] } }

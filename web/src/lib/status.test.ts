@@ -80,6 +80,11 @@ test('titre et détail d’un job', () => {
 	expect(jobDetail(job({ state: 'running', progress }))).toBe(
 		`4${NNBSP}100${NNBSP}000 itérations · stabilité 0,05 bb · reste ≈ 2 h 10`
 	);
+	// Petites stabilités comme sur l'écran de résultat (`fmtTinyBb`).
+	const tiny = (ev_bb: number) =>
+		jobDetail(job({ state: 'running', progress: { iterations: 1, stability: { ev_bb, freq_pts: 0 }, eta_s: null } }));
+	expect(tiny(0.0123)).toBe('1 itérations · stabilité 0,0123 bb');
+	expect(tiny(0.0004)).toBe('1 itérations · stabilité 4,0 × 10⁻⁴ bb');
 	// Avant la première mesure de stabilité.
 	expect(jobDetail(job({ state: 'running', progress: { iterations: 0, stability: null, eta_s: null } }))).toBe(
 		'0 itérations'

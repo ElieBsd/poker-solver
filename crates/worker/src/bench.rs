@@ -380,6 +380,46 @@ pub fn peak_rss_bytes() -> Option<u64> {
     })
 }
 
+/// Mémoire résidente actuelle du processus (octets) : `/proc/self/statm` sous Linux.
+#[cfg(target_os = "linux")]
+pub fn current_rss_bytes() -> Option<u64> {
+    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
+    let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
+    // SAFETY : `sysconf` sans effet de bord, lu seulement.
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    Some(pages * u64::try_from(page).ok()?)
+}
+
+/// Mémoire résidente actuelle du processus (octets) : `proc_pidinfo(PROC_PIDTASKINFO)` sous
+/// macOS.
+#[cfg(target_os = "macos")]
+pub fn current_rss_bytes() -> Option<u64> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::zeroed();
+    let size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;
+    // SAFETY : `proc_pidinfo` écrit au plus `size` octets dans la structure passée ; on ne la lit
+    // que s'il en a écrit exactement `size`.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            libc::getpid(),
+            libc::PROC_PIDTASKINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if written != size {
+        return None;
+    }
+    // SAFETY : remplie par l'appel réussi ci-dessus (et mise à zéro avant).
+    Some(unsafe { info.assume_init() }.pti_resident_size)
+}
+
+/// Mémoire résidente actuelle : inconnue hors de Linux et macOS.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn current_rss_bytes() -> Option<u64> {
+    None
+}
+
 /// Entier au format français (U+202F entre les milliers).
 pub fn int_fr(n: u64) -> String {
     let s = n.to_string();
@@ -556,7 +596,12 @@ pub fn solve_traced(
     }
 }
 
-/// Rapport d'un banc : `{bench, machine, options, runs, markdown, …}` écrit en JSON.
+/// Fin du paragraphe markdown d'un rapport partiel (banc interrompu ou encore en cours).
+pub const PARTIAL_NOTE: &str = "\n**Rapport partiel** : banc interrompu ou encore en cours.\n";
+
+/// Rapport d'un banc : `{bench, complete, machine, options, runs, markdown, …}` écrit en JSON.
+/// Les bancs le rendent aussi au fil de l'eau (`complete` faux) par leur argument `partial`,
+/// après chaque mesure : un arrêt en cours de route ne perd que la mesure en cours.
 pub fn write_report(report: &Value, out: &Path) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(report).map_err(|e| e.to_string())?;
     write_atomic(out, &bytes).map_err(|e| format!("Écriture de {} : {e}.", out.display()))
@@ -603,8 +648,12 @@ impl Default for R1Options {
 pub const R1_TARGETS: [f64; 3] = [0.5, 0.3, 0.1];
 
 /// R1 : flop de référence pour chaque précision et chaque nombre de fils (16 bits d'abord : pics de
-/// RAM croissants). Rapport JSON avec paragraphe markdown.
-pub fn r1(opts: &R1Options, machine: &Machine) -> Result<Value, String> {
+/// RAM croissants). Rapport JSON avec paragraphe markdown ; `partial` après chaque solve.
+pub fn r1(
+    opts: &R1Options,
+    machine: &Machine,
+    partial: &mut dyn FnMut(&Value),
+) -> Result<Value, String> {
     let spot = R1_SPOT;
     let combos = [
         combos_on_board(spot.oop, spot.board)?,
@@ -656,20 +705,36 @@ pub fn r1(opts: &R1Options, machine: &Machine) -> Result<Value, String> {
                 )
             );
             runs.push(run);
+            partial(&r1_report(machine, opts, &combos, base_rss, &runs, false));
         }
     }
-    let markdown = r1_markdown(machine, &combos, base_rss, &runs, opts);
-    Ok(json!({
+    Ok(r1_report(machine, opts, &combos, base_rss, &runs, true))
+}
+
+fn r1_report(
+    machine: &Machine,
+    opts: &R1Options,
+    combos: &[usize; 2],
+    base_rss: Option<u64>,
+    runs: &[Value],
+    complete: bool,
+) -> Value {
+    let mut markdown = r1_markdown(machine, combos, base_rss, runs, opts);
+    if !complete {
+        markdown += PARTIAL_NOTE;
+    }
+    json!({
         "bench": "r1",
+        "complete": complete,
         "machine": machine,
         "options": opts,
-        "spot": spot,
+        "spot": R1_SPOT,
         "chips_per_bb": CHIPS_PER_BB,
         "combos": combos,
         "base_rss_bytes": base_rss,
         "runs": runs,
         "markdown": markdown,
-    }))
+    })
 }
 
 fn r1_markdown(
@@ -726,8 +791,13 @@ pub struct R2Options {
 
 /// R2 : les solves du rapport à 0,3 % du pot (16 bits), par mémoire estimée croissante ; ceux
 /// au-dessus du budget sont listés « pour le PC ». Puis, si demandé, un solve d'endurance : débit
-/// (itérations par seconde) par fenêtre, pour l'étranglement thermique.
-pub fn r2(opts: &R2Options, machine: &Machine) -> Result<Value, String> {
+/// (itérations par seconde) par fenêtre, pour l'étranglement thermique. `partial` après chaque
+/// solve.
+pub fn r2(
+    opts: &R2Options,
+    machine: &Machine,
+    partial: &mut dyn FnMut(&Value),
+) -> Result<Value, String> {
     let mut planned = Vec::new();
     for spot in &R2_SPOTS {
         let game = build_game(spot)?;
@@ -774,14 +844,37 @@ pub fn r2(opts: &R2Options, machine: &Machine) -> Result<Value, String> {
             fr(run["trace"]["seconds"].as_f64().unwrap_or(0.0), 1)
         );
         runs.push(run);
+        partial(&r2_report(machine, opts, &runs, &skipped, None, false));
     }
     let soak = match (opts.soak_s > 0.0, largest_fitting) {
         (true, Some(spot)) => Some(soak(&spot, opts)?),
         _ => None,
     };
-    let markdown = r2_markdown(machine, opts, &runs, &skipped, soak.as_ref());
-    Ok(json!({
+    Ok(r2_report(
+        machine,
+        opts,
+        &runs,
+        &skipped,
+        soak.as_ref(),
+        true,
+    ))
+}
+
+fn r2_report(
+    machine: &Machine,
+    opts: &R2Options,
+    runs: &[Value],
+    skipped: &[Value],
+    soak: Option<&Value>,
+    complete: bool,
+) -> Value {
+    let mut markdown = r2_markdown(machine, opts, runs, skipped, soak);
+    if !complete {
+        markdown += PARTIAL_NOTE;
+    }
+    json!({
         "bench": "r2",
+        "complete": complete,
         "machine": machine,
         "options": opts,
         "chips_per_bb": CHIPS_PER_BB,
@@ -789,7 +882,7 @@ pub fn r2(opts: &R2Options, machine: &Machine) -> Result<Value, String> {
         "skipped_for_pc": skipped,
         "soak": soak,
         "markdown": markdown,
-    }))
+    })
 }
 
 /// Solve d'endurance : DCFR sans arrêt pendant `soak_s`, débit par fenêtre de `soak_window_s`.
@@ -905,8 +998,12 @@ pub struct R3Options {
 }
 
 /// R3 : re-résolutions turn et river, latence de bout en bout (construction + allocation +
-/// résolution à 0,3 % du pot).
-pub fn r3(opts: &R3Options, machine: &Machine) -> Result<Value, String> {
+/// résolution à 0,3 % du pot). `partial` après chaque spot.
+pub fn r3(
+    opts: &R3Options,
+    machine: &Machine,
+    partial: &mut dyn FnMut(&Value),
+) -> Result<Value, String> {
     let budget = opts.max_ram_mb * 1024 * 1024;
     let mut runs = Vec::new();
     for spot in &R3_SPOTS {
@@ -940,7 +1037,13 @@ pub fn r3(opts: &R3Options, machine: &Machine) -> Result<Value, String> {
             }))
         })??;
         runs.push(run);
+        partial(&r3_report(machine, opts, &runs, false));
     }
+    Ok(r3_report(machine, opts, &runs, true))
+}
+
+fn r3_report(machine: &Machine, opts: &R3Options, runs: &[Value], complete: bool) -> Value {
+    let budget = opts.max_ram_mb * 1024 * 1024;
     let mut md = format!(
         "### R3 : re-résolutions turn et river\n\nMachine : {}. {} fil(s), plafond {}, cible \
          0,3 % du pot.\n\n| Spot | Précision | Mémoire | Pic RSS | Construction | Résolution | \
@@ -949,7 +1052,7 @@ pub fn r3(opts: &R3Options, machine: &Machine) -> Result<Value, String> {
         opts.threads,
         mib(budget)
     );
-    for r in &runs {
+    for r in runs {
         if r["skipped"].as_bool() == Some(true) {
             md += &format!(
                 "| {} | sauté ({} en 16 bits) | | | | | |\n",
@@ -975,14 +1078,18 @@ pub fn r3(opts: &R3Options, machine: &Machine) -> Result<Value, String> {
             fr(r["total_s"].as_f64().unwrap_or(0.0), 2),
         );
     }
-    Ok(json!({
+    if !complete {
+        md += PARTIAL_NOTE;
+    }
+    json!({
         "bench": "r3",
+        "complete": complete,
         "machine": machine,
         "options": opts,
         "chips_per_bb": CHIPS_PER_BB,
         "runs": runs,
         "markdown": md,
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -1048,7 +1155,21 @@ mod tests {
             max_iterations: 100,
             max_seconds: 600.0,
         };
-        let r = r1(&opts, &machine(Some("test"))).unwrap();
+        let mut partials = Vec::new();
+        let r = r1(&opts, &machine(Some("test")), &mut |p| {
+            partials.push(p.clone())
+        })
+        .unwrap();
+        assert_eq!(r["complete"], true);
+        assert_eq!(partials.len(), 2, "un rapport partiel par solve");
+        assert_eq!(partials[0]["complete"], false);
+        assert_eq!(partials[0]["runs"].as_array().unwrap().len(), 1);
+        assert!(
+            partials[0]["markdown"]
+                .as_str()
+                .unwrap()
+                .ends_with(PARTIAL_NOTE)
+        );
         assert_eq!(r["bench"], "r1");
         let runs = r["runs"].as_array().unwrap();
         assert_eq!(runs.len(), 2);

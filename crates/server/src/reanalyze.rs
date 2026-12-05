@@ -8,7 +8,8 @@
 //! l'analyse : lecture d'un lot, analyse main par main dans `spawn_blocking`, puis une courte
 //! transaction par main qui relit `notation` et `is_draft` ; si la ligne a changé entre-temps, la
 //! main est ré-analysée avec sa nouvelle ligne (une main devenue brouillon ou supprimée est
-//! laissée).
+//! laissée). Une main dont l'analyse panique est notée et laissée, le passage continue ; seules
+//! les erreurs de la base l'interrompent.
 
 use crate::app::AppState;
 use crate::error::ApiError;
@@ -19,7 +20,7 @@ use engine::notation::{SessionCtx, parse_line};
 use engine::preflop::Library;
 use sqlx::Row;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use tokio::sync::{Notify, RwLock, RwLockWriteGuard};
 
 /// Clé de `settings` : `solver_key` avec laquelle toutes les mains ont été analysées (effacée au
@@ -41,6 +42,8 @@ pub struct Reanalysis {
     retried: AtomicU64,
     waiting_writes: AtomicU64,
     hold: RwLock<()>,
+    /// Crochet de test : id de la main dont l'analyse panique (0 : aucune).
+    panic_on: AtomicI64,
 }
 
 impl Reanalysis {
@@ -69,6 +72,12 @@ impl Reanalysis {
     #[doc(hidden)]
     pub async fn hold_writes(&self) -> RwLockWriteGuard<'_, ()> {
         self.hold.write().await
+    }
+
+    /// Crochet de test : l'analyse de la main `id` panique (comme un bogue de l'analyse).
+    #[doc(hidden)]
+    pub fn panic_on_hand(&self, id: i64) {
+        self.panic_on.store(id, Ordering::SeqCst);
     }
 
     /// Crochet de test : mains analysées qui attendent `hold_writes`.
@@ -153,24 +162,39 @@ async fn run(state: &AppState) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Analyse d'une ligne enregistrable (`None` sinon), sans connexion tenue.
+/// Résultat de l'analyse d'une main.
+enum Analysed {
+    Decisions(Vec<DecisionAnalysis>),
+    /// Ligne non enregistrable.
+    NotSavable,
+    /// L'analyse a paniqué (message) : main laissée, passage poursuivi.
+    Failed(String),
+}
+
+/// Analyse d'une ligne, sans connexion tenue.
 async fn analyse(
     state: &AppState,
     library: &Arc<Library>,
+    id: i64,
     ctx: &SessionCtx,
     notation: &str,
-) -> Result<Option<Vec<DecisionAnalysis>>, ApiError> {
+) -> Analysed {
     let parsed = parse_line(ctx, notation);
     let Some(record) = parsed.record.filter(|_| parsed.can_save) else {
-        return Ok(None);
+        return Analysed::NotSavable;
     };
     let (solver, library) = (state.solver.clone(), library.clone());
-    tokio::task::spawn_blocking(move || {
+    let panic_test = state.reanalysis.panic_on.load(Ordering::SeqCst) == id;
+    let joined = tokio::task::spawn_blocking(move || {
+        assert!(!panic_test, "crochet de test : analyse de la main {id}");
         let mut source = &*solver;
-        Some(analyse_hand(&record, &mut source, &*library))
+        analyse_hand(&record, &mut source, &*library)
     })
-    .await
-    .map_err(internal)
+    .await;
+    match joined {
+        Ok(d) => Analysed::Decisions(d),
+        Err(e) => Analysed::Failed(e.to_string()),
+    }
 }
 
 async fn hand(
@@ -189,9 +213,18 @@ async fn hand(
         }
     };
     for _ in 0..MAX_ATTEMPTS {
-        let Some(decisions) = analyse(state, library, &ctx, &notation).await? else {
-            eprintln!("ré-analyse : main {id} ignorée, ligne non enregistrable : {notation}");
-            return Ok(());
+        let decisions = match analyse(state, library, id, &ctx, &notation).await {
+            Analysed::Decisions(d) => d,
+            Analysed::NotSavable => {
+                eprintln!("ré-analyse : main {id} ignorée, ligne non enregistrable : {notation}");
+                return Ok(());
+            }
+            // Une main dont l'analyse panique ne bloque pas les suivantes (ni les passages
+            // suivants) : elle garde ses décisions précédentes.
+            Analysed::Failed(e) => {
+                eprintln!("ré-analyse : main {id} laissée, son analyse a échoué ({e})");
+                return Ok(());
+            }
         };
         r.waiting_writes.fetch_add(1, Ordering::SeqCst);
         let _gate = r.hold.read().await;

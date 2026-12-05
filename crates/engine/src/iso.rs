@@ -394,19 +394,19 @@ mod tests {
     #[test]
     #[cfg_attr(debug_assertions, ignore = "release")]
     fn flop_exhaustive() {
-        run(selftest::indexer_exhaustive(3));
+        run(selftest::indexer_exhaustive(3, selftest::all_cores()));
     }
 
     #[test]
     #[ignore = "long"]
     fn turn_exhaustive() {
-        run(selftest::indexer_exhaustive(4));
+        run(selftest::indexer_exhaustive(4, selftest::all_cores()));
     }
 
     #[test]
     #[ignore = "long"]
     fn river_exhaustive() {
-        run(selftest::indexer_exhaustive(5));
+        run(selftest::indexer_exhaustive(5, selftest::all_cores()));
     }
 
     /// Coût d'un appel à `index` à la river, un fil (release).

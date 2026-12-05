@@ -28,7 +28,10 @@ le rapport ; `--out f.json` choisit le fichier.
 - **R4** (dizaines de minutes à heures selon `--max-seconds`, accord au-delà de 30 min) : tables
   d'abstraction en place (`worker abstraction verify`), puis `worker bench r4 --depths 5,10,20
   --threads 1,2,4 --machine "Mac M2"`. Contrôle de l'abstraction à `--check-depth` (20 bb) dans
-  `--check-ram-mb` (2 500 Mio) ; essai « à blanc » : `--abstraction trivial`.
+  `--check-ram-mb` (2 500 Mio, budget du processus entier : ce qu'il occupe déjà et une marge de
+  512 Mio sont déduits) ; essai « à blanc » : `--abstraction trivial`. Code de sortie 3 si l'arbre
+  GTO Wizard est en « ÉCHEC » (la campagne s'arrête). Tous les bancs réécrivent leur rapport
+  après chaque mesure (`"complete": false` jusqu'à la fin).
 
 ## Résultats
 
@@ -104,5 +107,6 @@ relance ×3, tapis), ranges larges (abstraction triviale, résolution de quelque
 | 20 bb | 14 034 Mio | 4 056 Mio |
 
 À 20 bb (spec § 6.4), aucun flop ne tient dans le budget du Mac (2 500 Mo) ; les deux non
-monocolores dépassent aussi les 15 Go de la session cloud. Choix à présenter à l'utilisateur avec
+monocolores dépassent aussi les 15 Go de la session cloud, et même 16 Go une fois comptés le
+processus et la marge (revue finale du jalon : le budget compte le processus entier). Choix à présenter à l'utilisateur avec
 R4 (profondeur plus petite par `--check-depth`, PC, ou ranges réduites).

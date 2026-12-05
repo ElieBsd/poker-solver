@@ -11,7 +11,9 @@
 //! fixé au flop étudié, turn et river uniformes, couple de combos tiré selon les poids d'atteinte
 //! (même pondération que les poids normalisés de `postflop-solver`).
 
-use crate::bench::{CHIPS_PER_BB, mib, solve_traced, with_threads};
+use crate::bench::{
+    CHIPS_PER_BB, current_rss_bytes, mib, peak_rss_bytes, solve_traced, with_threads,
+};
 use crate::fr;
 use engine::cards::Card;
 use engine::cfr::{Rng, Strategy};
@@ -40,7 +42,9 @@ pub struct CheckOptions {
     pub target_pct: f64,
     pub max_iterations: u32,
     pub max_seconds: f64,
-    /// Budget de RAM de `postflop-solver` (Mio) : au-dessus en 16 bits, le flop est sauté.
+    /// Budget de RAM du processus pendant le contrôle (Mio), ce qu'il occupe déjà compris
+    /// (tables d'abstraction, solution étudiée) : un flop dont `postflop-solver` ne tient pas dans
+    /// le reste, marge déduite (`check_bits`), est sauté.
     pub max_ram_mb: u64,
     pub threads: usize,
     pub seed: u64,
@@ -316,6 +320,29 @@ pub fn quantiles(mut v: Vec<f64>) -> Option<[f64; 3]> {
     Some([q(0.5), q(0.9), v[v.len() - 1]])
 }
 
+/// Marge du budget du contrôle en plus de ce que le processus occupe et de l'estimation de
+/// `postflop-solver` : allocateur, piles des fils, parties simulées.
+pub const CHECK_MARGIN_BYTES: u64 = 512 << 20;
+
+/// Pic réel de `postflop-solver` : ≈ 1 % au-dessus de `memory_usage()` (R1) ; 2 % comptés.
+fn with_overhead(estimate: u64) -> u64 {
+    estimate + estimate / 50
+}
+
+/// Précision du contrôle d'un flop dans un budget `budget` de RAM **du processus** (octets),
+/// dont `used` déjà occupés (tables d'abstraction, solution étudiée, évaluation) : 32 bits si
+/// `m32` tient avec la marge, sinon 16 bits si `m16` tient, sinon `None` (flop sauté).
+pub fn check_bits(budget: u64, used: u64, m16: u64, m32: u64) -> Option<u8> {
+    let free = budget.saturating_sub(used.saturating_add(CHECK_MARGIN_BYTES));
+    if with_overhead(m32) <= free {
+        Some(32)
+    } else if with_overhead(m16) <= free {
+        Some(16)
+    } else {
+        None
+    }
+}
+
 /// Contrôle sur chaque flop des options ; `game` et `avg` : solution étudiée (pot limpé), de
 /// tailles postflop `postflop`, `eval` son évaluation (poids d'atteinte).
 pub fn check(
@@ -376,18 +403,19 @@ fn check_flop(
     let mut pfs = PostFlopGame::with_config(cards, tree)?;
     let (m32, m16) = pfs.memory_usage();
     let budget = opts.max_ram_mb * 1024 * 1024;
-    if m16 > budget {
+    let used = current_rss_bytes().or_else(peak_rss_bytes).unwrap_or(0);
+    let Some(bits) = check_bits(budget, used, m16, m32) else {
         println!(
-            "  sauté : {} estimés en 16 bits, budget {}.",
+            "  sauté : {} estimés en 16 bits, {} déjà occupés, budget {}.",
             mib(m16),
+            mib(used),
             mib(budget)
         );
         return Ok(
             json!({ "flop": flop, "skipped": true, "memory_16_bytes": m16,
-            "memory_32_bytes": m32 }),
+            "memory_32_bytes": m32, "process_rss_bytes": used }),
         );
-    }
-    let bits = if m32 <= budget { 32 } else { 16 };
+    };
     let (trace, solver_ev) = with_threads(opts.threads, || {
         pfs.allocate_memory(bits == 16);
         let trace = solve_traced(
@@ -489,6 +517,38 @@ mod tests {
         }
     }
 
+    /// Budget du contrôle (spec § 6.4) : ce que le processus occupe déjà, la marge et le pic
+    /// réel de `postflop-solver` (2 % au-dessus de l'estimation) comptent.
+    #[test]
+    fn check_budget_counts_the_process() {
+        const MIB: u64 = 1 << 20;
+        // Cas de la revue : session cloud, `--check-ram-mb 14500`, flop estimé à 14 034 Mio en
+        // 16 bits, 1 Gio déjà occupé : sauté (il était accepté quand seul `postflop-solver`
+        // comptait).
+        assert_eq!(
+            check_bits(14_500 * MIB, 1_024 * MIB, 14_034 * MIB, 28_000 * MIB),
+            None
+        );
+        // Processus vide : 16 bits tient, pas 32.
+        assert_eq!(
+            check_bits(15_000 * MIB, 0, 14_034 * MIB, 28_000 * MIB),
+            Some(16)
+        );
+        // 32 bits dès qu'il tient avec la marge et le surcoût.
+        let (m16, m32) = (700 * MIB, 1_400 * MIB);
+        let need32 = m32 + m32 / 50 + CHECK_MARGIN_BYTES;
+        assert_eq!(
+            check_bits(need32 + 100 * MIB, 100 * MIB, m16, m32),
+            Some(32)
+        );
+        assert_eq!(
+            check_bits(need32 + 100 * MIB, 101 * MIB, m16, m32),
+            Some(16)
+        );
+        // Budget plus petit que ce qui est déjà occupé : sauté sans débordement.
+        assert_eq!(check_bits(MIB, 2_000 * MIB, 1, 2), None);
+    }
+
     #[test]
     fn quantiles_by_rank() {
         assert_eq!(quantiles(vec![]), None);
@@ -510,7 +570,7 @@ mod tests {
             flops: vec!["Ks7d2c".into()],
             samples_per_class: 4_000,
             max_iterations: 0,
-            max_ram_mb: 1_000,
+            max_ram_mb: 2_000,
             ..CheckOptions::default()
         };
         let r = check(&game, &PfTreeConfig::v1().postflop, &avg, &eval, &opts).unwrap();

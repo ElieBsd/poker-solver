@@ -1,7 +1,8 @@
 //! Contrôles longs de l'ouvrier (spec 1.2 § 13.7) : `worker selftest` et job `selftest`.
 //!
-//! Mains de 7 cartes et indexeurs flop, turn et river exhaustifs (`engine::selftest`, tous les
-//! cœurs), puis l'étage 4 (b) : river analytique résolue par `postflop-solver` (spec § 13.4).
+//! Mains de 7 cartes et indexeurs flop, turn et river exhaustifs (`engine::selftest`), puis
+//! l'étage 4 (b) : river analytique résolue par `postflop-solver` (spec § 13.4) ; tous sur le
+//! nombre de fils demandé.
 
 use crate::fr;
 use engine::selftest::Check;
@@ -120,14 +121,16 @@ pub fn river_toy_check(threads: usize) -> Check {
             Ok(t) => {
                 let good = (t.bluff - bluff).abs() <= RIVER_TOY_FREQ_TOL
                     && (t.call - call).abs() <= RIVER_TOY_FREQ_TOL
-                    && t.exploitability <= RIVER_TOY_MAX_EXPLOITABILITY;
+                    && t.exploitability <= RIVER_TOY_MAX_EXPLOITABILITY
+                    && (1.0 - t.value_bet) <= RIVER_TOY_FREQ_TOL;
                 ok &= good;
                 parts.push(format!(
-                    "b = {} : bluff {} (attendu {}), call {} (attendu {}), exploitabilité {} % \
-                     du pot{}",
+                    "b = {} : bluff {} (attendu {}), mise de A♣A♦ {} (attendu 1), call {} \
+                     (attendu {}), exploitabilité {} % du pot{}",
                     fr(b, 2),
                     fr(t.bluff, 4),
                     fr(bluff, 6),
+                    fr(t.value_bet, 4),
                     fr(t.call, 4),
                     fr(call, 6),
                     fr(100.0 * t.exploitability, 5),
@@ -155,15 +158,14 @@ pub fn river_toy_check(threads: usize) -> Check {
     }
 }
 
-/// Contrôles longs (spec § 13.7), affichés au fil de l'eau : mains de 7 cartes, indexeurs flop,
-/// turn et river exhaustifs (fils : tous les cœurs, `engine::selftest`), étage 4 (b) (`threads`
-/// fils).
+/// Contrôles longs (spec § 13.7), affichés au fil de l'eau, sur `threads` fils : mains de 7
+/// cartes, indexeurs flop, turn et river exhaustifs (`engine::selftest`), étage 4 (b).
 pub fn run(threads: usize) -> Vec<Check> {
     let checks: [Box<dyn Fn() -> Check>; 5] = [
-        Box::new(engine::selftest::seven_card_categories),
-        Box::new(|| engine::selftest::indexer_exhaustive(3)),
-        Box::new(|| engine::selftest::indexer_exhaustive(4)),
-        Box::new(|| engine::selftest::indexer_exhaustive(5)),
+        Box::new(move || engine::selftest::seven_card_categories(threads)),
+        Box::new(move || engine::selftest::indexer_exhaustive(3, threads)),
+        Box::new(move || engine::selftest::indexer_exhaustive(4, threads)),
+        Box::new(move || engine::selftest::indexer_exhaustive(5, threads)),
         Box::new(move || river_toy_check(threads)),
     ];
     checks
@@ -196,7 +198,7 @@ mod tests {
             assert!((t.bluff - bluff).abs() <= RIVER_TOY_FREQ_TOL, "{t:?}");
             assert!((t.call - call).abs() <= RIVER_TOY_FREQ_TOL, "{t:?}");
             assert!(t.exploitability <= RIVER_TOY_MAX_EXPLOITABILITY, "{t:?}");
-            assert!(t.value_bet > 0.99, "{t:?}");
+            assert!((1.0 - t.value_bet) <= RIVER_TOY_FREQ_TOL, "{t:?}");
         }
         let c = river_toy_check(2);
         assert!(c.ok, "{}", c.detail);

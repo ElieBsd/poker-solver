@@ -19,11 +19,16 @@ pub const SEVEN_CARD_EXPECTED: [u64; 9] = [
     23_294_460, 58_627_800, 31_433_400, 6_461_620, 6_180_020, 4_047_644, 3_473_184, 224_848, 41_584,
 ];
 
+/// Tous les cœurs de la machine (fils par défaut des contrôles).
+pub fn all_cores() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
 /// Énumère les C(52, 7) = 133 784 560 mains de 7 cartes et compare les comptes par catégorie à la
-/// spec. Le travail est découpé par première carte entre les fils disponibles.
-pub fn seven_card_categories() -> Check {
+/// spec. Le travail est découpé par première carte entre `threads` fils.
+pub fn seven_card_categories(threads: usize) -> Check {
     let start = std::time::Instant::now();
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let threads = threads.max(1);
     let next = std::sync::atomic::AtomicU32::new(0);
     let counts = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..threads)
@@ -90,10 +95,11 @@ fn count_from(c0: u32, counts: &mut [u64; 9]) {
 /// Indexeur d'isomorphisme avec `board_len` cartes au board (spec § 13.1) : énumère tous les
 /// couples (main, board non ordonné), vérifie que chaque indice est dans `0..size` et que tous sont
 /// atteints, puis que `index(unindex(i)) == i` pour tout `i`. Les mains sont réparties entre les
-/// fils par un compteur atomique, chaque fil marquant les indices atteints dans son propre bitset.
-pub fn indexer_exhaustive(board_len: usize) -> Check {
+/// `threads` fils par un compteur atomique, chaque fil marquant les indices atteints dans son propre
+/// bitset.
+pub fn indexer_exhaustive(board_len: usize, threads: usize) -> Check {
     let start = std::time::Instant::now();
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let threads = threads.max(1);
     let ix = Indexer::new(board_len);
     let size = ix.size() as usize;
     let holes: Vec<[Card; 2]> = (0..52u8)

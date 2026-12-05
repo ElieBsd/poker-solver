@@ -225,12 +225,12 @@ fn matches_pokerkit() {
             ));
         }
     }
-    let showdowns = expected.iter().filter(|e| e.pots.len() > 1).count();
+    let with_side_pots = expected.iter().filter(|e| e.pots.len() > 1).count();
     println!(
         "{} mains, {} divergences, {} avec pots annexes",
         hands.len(),
         divergences.len(),
-        showdowns
+        with_side_pots
     );
     for d in divergences.iter().take(20) {
         println!("{d}");

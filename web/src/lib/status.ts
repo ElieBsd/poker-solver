@@ -1,6 +1,6 @@
 // Page « État » (spec 1.2 § 11.2) : textes des ouvriers, des calculs, de la bibliothèque et des
 // tests longs, tirés de `GET /api/status`.
-import { fmtBb, fmtChips } from './format';
+import { fmtBb, fmtChips, fmtTinyBb } from './format';
 import type { DepthState } from './types/DepthState';
 import type { DepthView } from './types/DepthView';
 import type { JobState } from './types/JobState';
@@ -77,7 +77,7 @@ export function jobDetail(job: JobView): string {
 	const parts: string[] = [];
 	if (isNum(p.iterations)) parts.push(`${fmtChips(p.iterations)} itérations`);
 	const ev = p.stability?.ev_bb;
-	if (isNum(ev)) parts.push(`stabilité ${fmtBb(ev, 3)}`);
+	if (isNum(ev)) parts.push(`stabilité ${fmtTinyBb(ev)}`);
 	if (isNum(p.eta_s)) parts.push(`reste ≈ ${fmtDuration(p.eta_s)}`);
 	return parts.join(' · ');
 }

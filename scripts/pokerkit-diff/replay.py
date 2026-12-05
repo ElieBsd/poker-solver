@@ -114,7 +114,7 @@ def main():
             result, n = replay(hh)
             results.append(result)
             checks += n
-        except (ValueError, AssertionError) as e:
+        except Exception as e:  # noqa: BLE001 : toute erreur d'une main est notée, la passe continue
             errors += 1
             results.append({'error': f'{type(e).__name__}: {e}'})
     with open(target, 'w') as fp:

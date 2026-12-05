@@ -33,8 +33,8 @@ const MIN_CLAIM_CYCLE: Duration = Duration::from_secs(2);
 /// Fichier de la spécification effective dans le dossier de point de contrôle.
 const SPEC_FILE: &str = "spec.json";
 
-/// Contrôles longs d'un job `selftest` : rend le rapport (`result` du job).
-pub type SelftestFn = fn() -> Value;
+/// Contrôles longs d'un job `selftest` sur `threads` fils : rend le rapport (`result` du job).
+pub type SelftestFn = fn(usize) -> Value;
 
 pub struct RunOptions {
     pub server: String,
@@ -76,10 +76,9 @@ enum Outcome<T> {
     Abandoned,
 }
 
-/// Rapport des contrôles longs (`selftest::run` sur tous les cœurs : `engine::selftest` et
-/// étage 4 (b)).
-pub fn selftest_report() -> Value {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+/// Rapport des contrôles longs (`selftest::run` sur `threads` fils, ceux de l'ouvrier :
+/// `engine::selftest` et étage 4 (b)).
+pub fn selftest_report(threads: usize) -> Value {
     let started = Instant::now();
     let done = crate::selftest::run(threads);
     report(&done, started.elapsed().as_secs_f64())
@@ -462,8 +461,8 @@ impl Worker<'_> {
         );
         let stop = AtomicBool::new(false);
         let progress = Mutex::new(json!({ "stage": "selftest" }));
-        let f = self.opts.selftest;
-        let (outcome, halt) = self.supervise(job, &stop, &progress, true, f);
+        let (f, threads) = (self.opts.selftest, self.opts.threads);
+        let (outcome, halt) = self.supervise(job, &stop, &progress, true, move || f(threads));
         match outcome {
             Outcome::Abandoned => {
                 self.release(job);

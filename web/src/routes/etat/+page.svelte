@@ -29,12 +29,22 @@
 	let message = $state('');
 	let busy = $state(false);
 
+	// Relectures numérotées : une réponse plus ancienne que la dernière affichée (interrogation
+	// lente doublée par celle d'un bouton) est ignorée.
+	let issued = 0;
+	let shown = 0;
+
 	async function refresh() {
+		const n = ++issued;
+		let next: { status: StatusView | null; error: string };
 		try {
-			polled = { status: await getStatus(), error: '' };
+			next = { status: await getStatus(), error: '' };
 		} catch (e) {
-			polled = { status, error: e instanceof Error ? e.message : 'État indisponible.' };
+			next = { status, error: e instanceof Error ? e.message : 'État indisponible.' };
 		}
+		if (n < shown) return;
+		shown = n;
+		polled = next;
 	}
 
 	$effect(() => {

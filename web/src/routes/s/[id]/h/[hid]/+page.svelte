@@ -12,6 +12,7 @@
 		actionColor,
 		contextLine,
 		heroCellIndex,
+		nearestNodeLabel,
 		pushFoldGrid,
 		rangeShares,
 		recommendedLabel,
@@ -44,14 +45,18 @@
 		decision !== null && decision.node !== null && decision.actions.length > 0
 	);
 	/**
-	 * Grille de la décision affichée : nœud de l'arbre préflop (`ApproxTree`), solution
-	 * tapis/passe (`Exact`, `ApproxModel`) ; null si rien n'a pu être chargé.
+	 * Grille de la décision affichée : nœud de l'arbre préflop (`ApproxTree`, titre « nœud le
+	 * plus proche » quand la table d'EV mélange deux nœuds), solution tapis/passe (`Exact`,
+	 * `ApproxModel`) ; null si rien n'a pu être chargé.
 	 */
 	function gridFor(s: 'hero' | 'villain'): Grid | null {
 		if (!analysed || !decision || decision.node === null) return null;
 		if (decision.quality === 'ApproxTree') {
 			const view = data.nodes[index] ?? null;
-			return view ? treeGrid(view, s) : null;
+			if (!view) return null;
+			const g = treeGrid(view, s);
+			const nearest = nearestNodeLabel(decision);
+			return nearest ? { ...g, title: `${g.title} · ${nearest}` } : g;
 		}
 		return data.solution ? pushFoldGrid(data.solution, decision.node, s) : null;
 	}

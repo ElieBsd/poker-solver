@@ -6,7 +6,7 @@
 //! l'arbre de comparaison GTO Wizard à 10 bb (§ 13.6) et l'extrapolation aux 46 profondeurs.
 
 use crate::abstraction_check::{self, CheckOptions};
-use crate::bench::{Machine, int_fr, mib, peak_rss_bytes};
+use crate::bench::{Machine, PARTIAL_NOTE, int_fr, mib, peak_rss_bytes};
 use crate::fr;
 use crate::solve::duration;
 use engine::abstraction::Bucketer;
@@ -188,11 +188,14 @@ fn stab_json(s: Option<Stability>) -> Value {
 }
 
 /// Une profondeur : débits, résolution A jusqu'à la stabilité, résolution B (autre graine) au
-/// même nombre d'itérations, écart A/B ; contrôle de l'abstraction si `S = check_depth`.
+/// même nombre d'itérations, écart A/B ; contrôle de l'abstraction si `S = check_depth`, après
+/// `before_check` (rapport partiel : les résolutions survivent à un contrôle qui échouerait) et
+/// sur la seule stratégie moyenne de A (ses tables de regrets libérées avant).
 fn depth_run(
     depth: f64,
     abstraction: &Arc<dyn Bucketer>,
     opts: &R4Options,
+    before_check: &mut dyn FnMut(&Value),
 ) -> Result<Value, String> {
     let tree = TreeConfig::v1();
     let game = PreflopGame::new(depth, &tree, abstraction.clone());
@@ -217,13 +220,26 @@ fn depth_run(
         opts.max_seconds,
         opts,
     );
+    let iterations = a.mccfr.iteration();
     println!(
         "  graine {} : {} itérations en {} s, {}.",
         opts.seeds[0],
-        int_fr(a.mccfr.iteration()),
+        int_fr(iterations),
         fr(a.seconds, 1),
         if a.stable { "stable" } else { "plafond" }
     );
+    let check_here = depth == opts.check_depth;
+    // Stratégie moyenne de A gardée pour le contrôle ; tables de A libérées avant la graine B.
+    let avg = check_here.then(|| a.mccfr.tables().average(game.layout()));
+    let Solved {
+        mccfr,
+        eval: a_eval,
+        points,
+        seconds,
+        stable,
+        stability: a_stab,
+    } = a;
+    drop(mccfr);
     // Graine B au même nombre d'itérations, mêmes tirages d'évaluation.
     let start = Instant::now();
     let mut b = Mccfr::new(
@@ -234,13 +250,7 @@ fn depth_run(
             linear: true,
         },
     );
-    run_until(
-        &mut b,
-        a.mccfr.iteration(),
-        &start,
-        f64::INFINITY,
-        best_rate,
-    );
+    run_until(&mut b, iterations, &start, f64::INFINITY, best_rate);
     let eb = evaluate(
         &game,
         &b.tables().average(game.layout()),
@@ -249,37 +259,31 @@ fn depth_run(
         threads,
     );
     drop(b);
-    let seeds_gap = stability(&a.eval, &eb);
-    let check = if depth == opts.check_depth {
-        Some(run_check(&game, &a.mccfr, &a.eval, opts))
-    } else {
-        None
-    };
-    Ok(json!({
+    let seeds_gap = stability(&a_eval, &eb);
+    let mut run = json!({
         "depth_bb": depth,
         "tables_bytes": tables,
         "min_ram_mb": min_ram_mb(depth, &tree, abstraction.id()),
         "rates": rates,
         "threads": threads,
-        "points": a.points,
-        "iterations": a.mccfr.iteration(),
-        "seconds_to_stability": a.seconds,
-        "stable": a.stable,
-        "stability": stab_json(a.stability),
+        "points": points,
+        "iterations": iterations,
+        "seconds_to_stability": seconds,
+        "stable": stable,
+        "stability": stab_json(a_stab),
         "seeds_gap": stab_json(Some(seeds_gap)),
         "peak_rss_bytes": peak_rss_bytes(),
-        "abstraction_check": check,
-    }))
+        "abstraction_check": null,
+    });
+    if let Some(avg) = avg {
+        before_check(&run);
+        run["abstraction_check"] = run_check(&game, &avg, &a_eval, opts);
+    }
+    Ok(run)
 }
 
-fn run_check(
-    game: &PreflopGame,
-    m: &Mccfr<'_, PreflopGame>,
-    eval: &Evaluation,
-    opts: &R4Options,
-) -> Value {
-    let avg: Strategy = m.tables().average(game.layout());
-    abstraction_check::check(game, &TreeConfig::v1().postflop, &avg, eval, &opts.check)
+fn run_check(game: &PreflopGame, avg: &Strategy, eval: &Evaluation, opts: &R4Options) -> Value {
+    abstraction_check::check(game, &TreeConfig::v1().postflop, avg, eval, &opts.check)
         .unwrap_or_else(|e| json!({ "error": e }))
 }
 
@@ -386,19 +390,76 @@ fn extrapolate(abstraction_id: &str, depths: &[Value]) -> Value {
     })
 }
 
-/// R4 complet (voir l'en-tête du module).
+/// Rapport R4 (complet ou partiel) : `complete` faux tant que des étapes manquent (contrôle,
+/// arbre GTO Wizard nuls) ; extrapolation sur les profondeurs déjà mesurées.
+#[allow(clippy::too_many_arguments)]
+fn report(
+    machine: &Machine,
+    opts: &R4Options,
+    abstraction_id: &str,
+    base_rss: Option<u64>,
+    runs: &[Value],
+    check: &Value,
+    gtow: &Value,
+    complete: bool,
+) -> Value {
+    let extrapolation = extrapolate(abstraction_id, runs);
+    let mut markdown = markdown(
+        machine,
+        opts,
+        abstraction_id,
+        runs,
+        check,
+        gtow,
+        &extrapolation,
+    );
+    if !complete {
+        markdown += PARTIAL_NOTE;
+    }
+    json!({
+        "bench": "r4",
+        "complete": complete,
+        "machine": machine,
+        "options": opts,
+        "abstraction": abstraction_id,
+        "tree": TreeConfig::v1(),
+        "base_rss_bytes": base_rss,
+        "depths": runs,
+        "abstraction_check": check,
+        "gtow_10bb": gtow,
+        "extrapolation": extrapolation,
+        "markdown": markdown,
+    })
+}
+
+/// R4 complet (voir l'en-tête du module). `partial` reçoit le rapport partiel après chaque
+/// profondeur, avant et après le contrôle de l'abstraction : un arrêt en cours de route (manque
+/// de mémoire, fin de session) ne perd que l'étape en cours.
 pub fn r4(
     opts: &R4Options,
     abstraction: Arc<dyn Bucketer>,
     machine: &Machine,
+    partial: &mut dyn FnMut(&Value),
 ) -> Result<Value, String> {
     let mut depths = opts.depths.clone();
     depths.sort_by(f64::total_cmp);
     depths.dedup();
     let base_rss = peak_rss_bytes();
-    let mut runs = Vec::new();
+    let id = abstraction.id().to_string();
+    let rep = |runs: &[Value], check: &Value, gtow: &Value, complete: bool| {
+        report(machine, opts, &id, base_rss, runs, check, gtow, complete)
+    };
+    let null = Value::Null;
+    let mut runs: Vec<Value> = Vec::new();
     for &d in &depths {
-        runs.push(depth_run(d, &abstraction, opts)?);
+        let run = depth_run(d, &abstraction, opts, &mut |solved: &Value| {
+            let mut so_far = runs.clone();
+            so_far.push(solved.clone());
+            partial(&rep(&so_far, &null, &null, false));
+        })?;
+        println!("{}", depth_row(&run).trim_end());
+        runs.push(run);
+        partial(&rep(&runs, &null, &null, false));
     }
     let check = match runs
         .iter()
@@ -411,37 +472,55 @@ pub fn r4(
             let threads = opts.threads.iter().copied().max().unwrap_or(1);
             let r = rate(&game, threads, opts.rate_seconds.min(2.0));
             let s = solve_to_stability(&game, threads, opts.seeds[0], r, opts.max_seconds, opts);
-            run_check(&game, &s.mccfr, &s.eval, opts)
+            let avg = s.mccfr.tables().average(game.layout());
+            let eval = s.eval;
+            drop(s.mccfr);
+            run_check(&game, &avg, &eval, opts)
         }
     };
+    partial(&rep(&runs, &check, &null, false));
     let gtow = gtow(&abstraction, opts);
-    let extrapolation = extrapolate(abstraction.id(), &runs);
-    let markdown = markdown(
-        machine,
-        opts,
-        abstraction.id(),
-        &runs,
-        &check,
-        &gtow,
-        &extrapolation,
-    );
-    Ok(json!({
-        "bench": "r4",
-        "machine": machine,
-        "options": opts,
-        "abstraction": abstraction.id(),
-        "tree": TreeConfig::v1(),
-        "base_rss_bytes": base_rss,
-        "depths": runs,
-        "abstraction_check": check,
-        "gtow_10bb": gtow,
-        "extrapolation": extrapolation,
-        "markdown": markdown,
-    }))
+    Ok(rep(&runs, &check, &gtow, true))
+}
+
+/// Verdict de l'arbre GTO Wizard d'un rapport R4 : `Some(true)` conforme, `Some(false)` échec
+/// (spec § 13.6 : arrête la campagne et se montre à l'utilisateur), `None` s'il manque.
+pub fn gtow_ok(report: &Value) -> Option<bool> {
+    report["gtow_10bb"]["ok"].as_bool()
 }
 
 fn opt_fr(v: &Value, decimals: usize) -> String {
     v.as_f64().map_or("—".into(), |x| fr(x, decimals))
+}
+
+/// Ligne du tableau markdown d'une profondeur (affichée aussi dès qu'elle est mesurée).
+fn depth_row(r: &Value) -> String {
+    let rates: Vec<String> = r["rates"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|x| int_fr(x["iterations_per_s"].as_f64().unwrap_or(0.0) as u64))
+                .collect()
+        })
+        .unwrap_or_default();
+    format!(
+        "| {} bb | {} | {} | {} | {} | {}{} | {} / {} | {} / {} |\n",
+        fr(r["depth_bb"].as_f64().unwrap_or(0.0), 1),
+        mib(r["tables_bytes"].as_u64().unwrap_or(0)),
+        r["peak_rss_bytes"].as_u64().map_or("—".into(), mib),
+        rates.join(" / "),
+        int_fr(r["iterations"].as_u64().unwrap_or(0)),
+        duration(r["seconds_to_stability"].as_f64().unwrap_or(0.0)),
+        if r["stable"].as_bool() == Some(true) {
+            ""
+        } else {
+            " (plafond)"
+        },
+        opt_fr(&r["stability"]["ev_bb"], 3),
+        opt_fr(&r["stability"]["freq_pts"], 2),
+        opt_fr(&r["seeds_gap"]["ev_bb"], 3),
+        opt_fr(&r["seeds_gap"]["freq_pts"], 2),
+    )
 }
 
 fn markdown(
@@ -472,32 +551,7 @@ fn markdown(
         rates_head.join(" / "),
     );
     for r in runs {
-        let rates: Vec<String> = r["rates"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .map(|x| int_fr(x["iterations_per_s"].as_f64().unwrap_or(0.0) as u64))
-                    .collect()
-            })
-            .unwrap_or_default();
-        md += &format!(
-            "| {} bb | {} | {} | {} | {} | {}{} | {} / {} | {} / {} |\n",
-            fr(r["depth_bb"].as_f64().unwrap_or(0.0), 1),
-            mib(r["tables_bytes"].as_u64().unwrap_or(0)),
-            r["peak_rss_bytes"].as_u64().map_or("—".into(), mib),
-            rates.join(" / "),
-            int_fr(r["iterations"].as_u64().unwrap_or(0)),
-            duration(r["seconds_to_stability"].as_f64().unwrap_or(0.0)),
-            if r["stable"].as_bool() == Some(true) {
-                ""
-            } else {
-                " (plafond)"
-            },
-            opt_fr(&r["stability"]["ev_bb"], 3),
-            opt_fr(&r["stability"]["freq_pts"], 2),
-            opt_fr(&r["seeds_gap"]["ev_bb"], 3),
-            opt_fr(&r["seeds_gap"]["freq_pts"], 2),
-        );
+        md += &depth_row(r);
     }
     md += &format!(
         "\nContrôle de l'abstraction (§ 6.4, {} bb, entrée limp/check, `postflop-solver` à {} % \
@@ -614,15 +668,38 @@ mod tests {
                 flops: vec!["9h6h3h".into()],
                 samples_per_class: 20,
                 max_iterations: 3,
-                max_ram_mb: 1_000,
+                max_ram_mb: 2_000,
                 threads: 2,
                 ..CheckOptions::default()
             },
             gtow_max_seconds: 2.0,
             ..R4Options::default()
         };
-        let r = r4(&opts, Arc::new(TrivialAbstraction), &machine(Some("test"))).unwrap();
+        let mut partials: Vec<Value> = Vec::new();
+        let r = r4(
+            &opts,
+            Arc::new(TrivialAbstraction),
+            &machine(Some("test")),
+            &mut |p| partials.push(p.clone()),
+        )
+        .unwrap();
         assert_eq!(r["bench"], "r4");
+        assert_eq!(r["complete"], true);
+        // Rapports partiels : profondeur résolue avant le contrôle, profondeur finie, contrôle
+        // fait ; arbre GTO Wizard seulement dans le rapport final.
+        assert_eq!(partials.len(), 3, "{partials:?}");
+        for p in &partials {
+            assert_eq!(p["complete"], false);
+            assert_eq!(p["gtow_10bb"], Value::Null);
+            assert_eq!(p["depths"].as_array().unwrap().len(), 1);
+            assert!(p["markdown"].as_str().unwrap().ends_with(PARTIAL_NOTE));
+        }
+        assert_eq!(partials[0]["depths"][0]["abstraction_check"], Value::Null);
+        assert_eq!(partials[0]["abstraction_check"], Value::Null);
+        assert!(partials[1]["depths"][0]["abstraction_check"].is_object());
+        assert!(partials[2]["abstraction_check"].is_object());
+        assert_eq!(gtow_ok(&r), Some(r["gtow_10bb"]["verdict"] == "conforme"));
+        assert_eq!(gtow_ok(&partials[2]), None);
         assert_eq!(r["abstraction"], "trivial");
         let d = &r["depths"][0];
         assert_eq!(d["depth_bb"], 6.0);
