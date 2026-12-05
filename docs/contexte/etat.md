@@ -38,7 +38,7 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 10 | Serveur : file de jobs, ouvriers, solutions | Faite, relecture indépendante : approuvée après une passe de correction (dépôt qui solde les jobs de la profondeur ; reprise par l'ouvrier seul détenteur après expiration du bail) |
 | 11 | Serveur : bibliothèque, nœud préflop, ré-analyse | Faite, relecture indépendante : approuvée (bibliothèque échangée atomiquement, ré-analyse coalescente avec comparaison de la notation) |
 | 12 | Binaire worker | Faite, revue : deux corrections importantes (point de contrôle gardé après un 409, panne en fin de calcul), faites au tour 1, seconde relecture propre |
-| 13 | postflop-solver, étage 4 (b), selftest, bancs R1 à R4 | Faite, revue en attente |
+| 13 | postflop-solver, étage 4 (b), selftest, bancs R1 à R4 | Faite, revue approuvée (contrôle § 6.4 à 20 bb trop gros pour le Mac : choix à faire) |
 | 14 | Différentiel contre pokerkit | Faite, revue approuvée |
 | 15 | Front : écran de résultat généralisé | Faite, revue approuvée |
 | 16 | Front : page État et bouts en bout | Faite, revue approuvée |
@@ -211,7 +211,7 @@ Correctifs de la revue (tour 1, 2026-12-05, session cloud, 4 vCPU x86_64) : poin
 
 Reste : (`worker bench r1..r4` et l'étage 4 (b) du rapport `selftest` : faits à la tâche 13) ; la tâche 17 écrit la procédure du Mac (`caffeinate -i worker run …`, `abstraction build`, `push-mirror`).
 
-## Tâche 13 (1.2) : faite, revue en attente
+## Tâche 13 (1.2) : faite, revue approuvée
 
 Fait : `crates/postflop-solver/` (copie du commit `9d1509f`, `LICENSE` conservé, `PATCHES.md` : trois lignes de `action_tree.rs` et une table `[lints.rust]`), exclu du workspace, dépendance de `worker` seul (`rayon`, sans `bincode`). Dans `worker` : `selftest.rs` (`run(threads)` : 7 cartes, indexeurs flop, turn, river, étage 4 (b) par `postflop-solver` ; `run::selftest_report` du job `selftest` l'appelle), `bench.rs` (R1, R2, R3, machine, pic de RAM `getrusage`), `r4.rs` (R4 : débits, stabilité, écart entre graines, arbre GTO Wizard, extrapolation aux 46 profondeurs), `abstraction_check.rs` (spec § 6.4 : arbre de `postflop-solver` calqué sur l'arbre postflop `v1`, EV par classe des deux côtés). CLI : `worker selftest`, `worker bench r1|r2|r3|r4` (rapport JSON avec la machine, paragraphe markdown), `worker push-mirror --dir`. `docs/mesures-calcul.md` (commandes et résultats). Choix dans `decisions.md` (dont l'écart au § 8.2 décidé par l'utilisateur : solutions sur une branche `calculs`).
 
