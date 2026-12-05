@@ -42,7 +42,7 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 14 | Différentiel contre pokerkit | Faite, revue approuvée |
 | 15 | Front : écran de résultat généralisé | Faite, revue approuvée |
 | 16 | Front : page État et bouts en bout | Faite, revue approuvée |
-| 17 | Déploiement, procédure du Mac, clôture | Faite, revue en attente |
+| 17 | Déploiement, procédure du Mac, clôture | Faite, revue approuvée (mesure du conteneur sur le VPS : à faire par l'utilisateur) |
 
 ## Tâche 1 (1.2) : faite, relue
 
@@ -261,7 +261,7 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 
 Reste : rien pour la tâche ; la page « État » affiche « Calculs » sans pourcentage (le heartbeat ne porte pas d'avancement en %, voir `decisions.md`).
 
-## Tâche 17 (1.2) : faite, revue en attente
+## Tâche 17 (1.2) : faite, revue approuvée
 
 Fait : `deploy/` (`SOLUTIONS_DIR=/data/solutions` dans l'image et `compose.yml`, `WORKER_TOKENS` commenté, `SOLVER_ABSTRACTION` jamais en production, dit dans `compose.yml` et `.env.example` ; Dockerfile : seul `server` compilé, dit en commentaire) ; `docs/calculs-mac.md` (procédure pas à pas : ce que la session cloud a publié et comment le voir, tables téléchargées puis `worker abstraction verify` ou construites en repli, serveur local, R1, R2 partie Mac, R4, choix du contrôle § 6.4, extrapolation, file, campagne sous `caffeinate -i`, R3 sur le VPS en conteneur jetable, redéploiement et `push-mirror` vers le VPS, prompt pour une session Claude Code sur le Mac) ; `docs/deploiement.md` (variables 1.2, solutions hors Litestream, mesure de substitution) ; mesure de mémoire `crates/server/tests/memory.rs` ; CI : contrôle « le serveur n'embarque pas le solveur » et job `worker` sur macOS arm64 ; CLAUDE.md. Choix dans `decisions.md`.
 
