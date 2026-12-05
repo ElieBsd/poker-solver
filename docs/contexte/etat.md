@@ -310,8 +310,10 @@ Spec `docs/superpowers/specs/2026-12-05-interface-table-design.md` (approuvée l
 | 1 | Logique pure (vue de table, édition de la ligne, montants prédéfinis) | Faite, revue approuvée |
 | 2 | Table et disposition | Faite, revue approuvée |
 | 3 | Zone de commande | Faite, revue : une correction importante (sélecteur de l'abattage sous la ligne de flottaison en 1 440 × 900), faite au tour 1, seconde relecture propre |
-| 4 | Bouts en bout, mesure, documentation | À faire |
+| 4 | Bouts en bout, mesure, documentation | Faite, revue en attente |
 | 5 | Table compacte du résultat | Faite, revue : une correction importante (nom de la street caché avec des pots annexes), faite au tour 1, seconde relecture propre |
+
+Reste du lot (après la revue de la tâche 4) : la recette manuelle de l'utilisateur (spec § 8.4) : la recette chronométrée de `docs/mesures-saisie.md` refaite **au clavier** sur le nouvel écran, mêmes cibles (préflop : 8 frappes et 5 s ; river : 35 frappes et 20 s), colonne « Souris » facultative ; une régression au clavier bloque le lot.
 
 ### Tâche 1 : faite, revue approuvée
 
@@ -323,8 +325,6 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - Rust inchangé, contrôles relancés : `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build -p engine --no-default-features` verts ; `cargo test --workspace` (debug) vert (moteur 211 passés, 27 ignorés ; serveur, ouvrier, xtask inchangés).
 - `scripts/build-wasm.sh` : wasm-opt refusé par le proxy (piège connu), module non optimisé suffisant.
 
-Reste : tâches 2 à 5 (composants, page, Playwright, mesure du coût par frappe).
-
 ### Tâche 2 : faite, revue approuvée
 
 Fait (front seulement) : `PlayingCard.svelte` (face à 4 couleurs, dos, emplacement en creux, liserés « supposée » et « en cours »), `PokerTable.svelte` (rendu de `tableView` : rebord, feutre, plaques, mises et jetons, bouton, board, pot, total, pots annexes, mention centrale, « État avant l'erreur »), page `/s/{id}` en deux colonnes (table, panneau « Relecture ») puis ligne, guide provisoire, liste ; largeur 76 rem sur cette page. La page analyse la ligne (`parseOrError`) et la passe à `HandLine`, à la table, à la relecture et au guide. Remarques mineures de la revue de la tâche 1 réglées (`decisions.md`).
@@ -334,8 +334,6 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - Vert : `npm test` 172 passés (14 fichiers), sortie sans avertissement ; `npm run check` 0 erreur, 0 avertissement ; `npm run build` vert.
 - Non-régression : `npm run build && PLAYWRIGHT_CHROMIUM_PATH=… npm run e2e` → 12 passés sans modification des parcours (1,4 min).
 - Contrôle visuel (serveur release en mode dev, `WEB_DIR=web/build`, Chromium 1243 par Playwright, facteur 2) à 1 440 × 900 et 1 280 × 800, mains A à 3 joueurs (flop, tapis à trois avec pots annexes) et en tête-à-tête : rien ne se chevauche ; à 1 280 × 800 la ligne, la forme canonique et le guide tiennent sans défilement (bas du guide à 687 px), pas de défilement horizontal.
-
-Reste : tâches 3 à 5.
 
 ### Tâche 5 : faite, revue approuvée (tour 1)
 
@@ -348,8 +346,6 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - Contrôle visuel (serveur release en mode dev, `WEB_DIR=web/build`, Chromium 1243, 1 440 × 900, facteur 2) : main A à 3 joueurs aux quatre décisions (préflop, flop, turn, river face à 900), relance du BB face au bouton, tête-à-tête face à une sur-relance (mention et mise du héros, bouton) : rien ne se chevauche dans les 180 px.
 
 Correction de revue (2026-12-05, même machine) : pots annexes sur leur propre ligne en mode compact et étiquette de street ancrée au board (elle passait sous la plaque du siège en haut à gauche avec des pots annexes) ; surcharges compactes rendues indépendantes de la grande table ; tests ajoutés (décision implicite du héros, deuxième décision sur la même street, tapis/passe en tête-à-tête, `←`/`→` qui redessinent la table, pots annexes sur leur ligne). `npm test` 180 passés, `npm run check` 0 erreur, `npm run e2e` 12 passés ; contrôle visuel du cas de la revue (piles 10 000 / 10 000 / 3 000, `g asjd 500 a 6000 c / kh7s2d 1500 c / 9s x x / jc x x g`, décision du flop) à 1 280 × 800 et 1 440 × 900, et du tête-à-tête : rien ne se chevauche (pots annexes à 6 px au-dessus de la pastille « À parler »).
-
-Reste : tâches 3 et 4 ; puis la recette manuelle du § 8.4 (utilisateur).
 
 ### Tâche 3 : faite, revue approuvée (tour 1)
 
@@ -364,7 +360,16 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 
 Revue 1 (2026-12-05, `task-3-review.md`) : la zone ne tenait pas à 1 440 × 900 (abattage : rangée ♣ sous le pli). Corrigé sans toucher aux tailles de la spec : boutons « Gagné / Perdu / Égalité » en colonne sous le titre du sélecteur (snippet `aside` de `CardPicker`, qui porte aussi l'interrupteur de position), `GUIDE_KEYS` à droite de la grille sous « Retirer » / « Valider » dans les états à sélecteur, marges de la zone resserrées ; « Total » masqué quand il répète le pot ; petite table : centre à 39 % et marges réduites. Remarques mineures : « autre montant » vidé à chaque bouton d'action ou montant prédéfini (sinon le texte passait au joueur suivant), CSS mort (`transition` d'opacité des sièges) retiré, nom de test corrigé, variable `expect` des tests de `ActionBar` renommée `exp`. Rouge : sans la remise à zéro, 4 échecs (`expected '1250' to be ''`, `'p50'`, `'1250'`, `'900'`) ; « Total » forcé : `expected <span data-testid="total"></span> to be null`. Vert : `npm test` 216 passés, `npm run check` 0/0, `npm run build`, `npm run e2e` 12 passés.
 
-Reste : tâches 4 et 5.
+### Tâche 4 : faite, revue en attente
+
+Fait (bouts en bout et documentation seulement, aucun composant changé) : `web/e2e/helpers.ts` (`createSessionA` : session de la main A, tapis posés par `PATCH` puis rechargement ; réexporte `createSession` de `session.ts`), `web/e2e/table.spec.ts` (main entièrement à la souris, saisie mêlée, coût par frappe) ; `docs/mesures-saisie.md` (colonne « Souris (s, facultatif) », cibles clavier inchangées) ; `CLAUDE.md` (carte du dépôt).
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Chromium 1243 = Chrome for Testing 158.0.8127.88 sans affichage, par `PLAYWRIGHT_CHROMIUM_PATH`) :
+- `scripts/build-wasm.sh` (wasm-opt refusé par le proxy, module non optimisé), `npm run build`, `npm run e2e` → 15 passés en 68 s (serveur et ouvrier release déjà compilés) : les 3 parcours de `parcours.spec.ts` sans modification (annotation « Entrée → résumé (ms) » : 64 ms pour la main B), les 9 de `preflop.spec.ts` (« Entrée → résumé » 47 à 64 ms, « Entrée → résultat » 72 à 126 ms) et les 3 nouveaux. Les nouveaux parcours sont passés du premier coup (composants des tâches 2 et 3 inchangés) ; contrôle qu'ils mordent : attendu de la main à la souris faussé (`450` au lieu de `500`) → échec « Received string: "1 b AsJd 500 f c / … / Jc 1650 c g Pas de référence" », rétabli.
+- `npm test` 224 passés (17 fichiers), `npm run check` 0 erreur, 0 avertissement. Rust inchangé.
+- **Coût par frappe** (spec § 8.3 point 4, cible < 16 ms au 95e centile ; pas d'assertion sur la valeur) : annotation « Frappe → rendu p95 (ms) » = **17,5** au lancement complet. Neuf autres mesures de la même grandeur (lancements séparés, 32 frappes chacun) : 15,4 à 18,5 ms (médiane des p95 16,5) ; médianes par frappe 4,8 à 8,2 ms. Repère pris dans le même navigateur avec un simple `<input>` sans application : p95 13,5 à 15,8 ms. La mesure (`keydown` → rappel de `requestAnimationFrame`) contient l'attente de l'image suivante (jusqu'à 16,7 ms à 60 Hz), d'où un p95 proche d'une image même sans travail ; l'écran ajoute de l'ordre de 1 à 3 ms au p95. Travail mesuré par Event Timing (`processingEnd − processingStart` de l'événement `input`, qui comprend la mise à jour de Svelte et les analyses `parse_line`) : 0,6 à 10,2 ms par frappe, le plus souvent 1 à 5 ms, contre 0,0 à 0,1 ms pour le simple `<input>`. Cible du § 8.3 non tenue à la lettre dans cette session (p95 ≥ 16 ms dans 8 mesures sur 10) ; à confirmer par la recette manuelle (§ 8.4) sur le Mac, seul juge du ressenti.
+
+Reste : revue de la tâche 4 ; puis la recette manuelle du § 8.4 (utilisateur).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 
@@ -521,7 +526,7 @@ Crate `crates/engine-wasm` (`parse_line(ctx_json, line) -> String`, `engine_vers
 
 ## Tâche 12 : faite
 
-Écran de saisie `/s/[id]` : `engine.ts` (chargement du wasm, `parseLine`), `keys.ts`, `describe.ts` (relecture, guide, résumé), `line.ts` (affichage différé des diagnostics, insertion au curseur, soulignement, contexte d'une main rappelée), `labels.ts` (libellés partagés avec la tâche 13), composants `Ribbon`, `HandLine` (qui inclut `ReviewBand` et `GuideBand`), `HandList`, `HelpPanel` ; `fmtEvLoss` dans `format.ts`. Vérifié le 2026-12-03 (MacBook Apple M2, Node 26.13) :
+Écran de saisie `/s/[id]` : `engine.ts` (chargement du wasm, `parseLine`), `keys.ts`, `describe.ts` (relecture, guide, résumé), `line.ts` (affichage différé des diagnostics, insertion au curseur, soulignement, contexte d'une main rappelée), `labels.ts` (libellés partagés avec la tâche 13), composants `Ribbon`, `HandLine` (qui incluait alors `ReviewBand` et `GuideBand` ; `GuideBand` remplacé par `CommandZone` au lot interface table), `HandList`, `HelpPanel` ; `fmtEvLoss` dans `format.ts`. Vérifié le 2026-12-03 (MacBook Apple M2, Node 26.13) :
 - Rouge : `npm test` sans les modules : `Failed to resolve import "./describe"` (et `./keys`, `./engine`). Vert : `npm test` 52 tests (7 fichiers : keys 4, describe 11, line 12, HandLine 13, page de saisie 3, format 6, api 3), avec le vrai module wasm (`scripts/build-wasm.sh` d'abord).
 - `npm run check` : 0 erreur, 0 avertissement ; `npm run build` : le `.wasm` (165 523 octets) est émis dans `build/_app/immutable/assets/`.
 - Serveur release (`AUTH_MODE=dev DATABASE_URL=sqlite::memory: WEB_DIR=web/build`, tué ensuite), à `curl` seulement : `/s/1` rend `index.html` ; le `.wasm` est servi en `application/wasm` ; session à 3 joueurs + main A (`v4150v9800basjd…cg`) : tapis 8 200 / 4 050 / 8 100, résumé `NoReference` ; `s aj a` : 422 « Précise s (assorties) ou o (dépareillées) » ; brouillon accepté ; session HU + `v8000 s k9s a` : `best ["jam"]`, EV perdue 0, `ApproxModel` (le résumé affiché sera « Tapis · EV perdue 0,00 bb · ≈ Approché (modèle tapis/passe) », testé dans `describe.test.ts`).
