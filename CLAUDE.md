@@ -4,9 +4,9 @@ Outil personnel d'étude du poker (NLHE, heads-up et 3 joueurs, tournoi « le ga
 
 ## Commencer ici
 
-1. `docs/contexte/etat.md` : où en est-on (tâches 1 à 14 du jalon 1.1), avec les questions ouvertes pour l'utilisateur.
+1. `docs/contexte/etat.md` : où en est-on (jalon 1.2 en tête, avec les consignes de l'utilisateur ; puis les tâches 1 à 14 du jalon 1.1), avec les questions ouvertes pour l'utilisateur.
 2. `docs/contexte/decisions.md`, `architecture.md`, `pieges.md` : décisions/écarts, assemblage réel, pièges rencontrés.
-3. Spec (fait foi) : `docs/superpowers/specs/2026-11-30-jalon-1-1-tapis-courts-design.md`. Plan : `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`. Rapport de cadrage : `docs/research/rapport-recherche-solveur-poker.md` (long, à lire par section).
+3. Spec du jalon en cours (fait foi) : `docs/superpowers/specs/2026-12-05-jalon-1-2-preflop-hu-design.md` (plan à écrire). Jalon 1.1 : `docs/superpowers/specs/2026-11-30-jalon-1-1-tapis-courts-design.md` et `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`. Rapport de cadrage : `docs/research/rapport-recherche-solveur-poker.md` (long, à lire par section).
 
 ## Commandes
 

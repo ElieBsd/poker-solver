@@ -1,6 +1,27 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-05 (revue finale faite ; application déployée sur le VPS, port Tailscale 10000 ; reste la sauvegarde Litestream et les contrôles de l'utilisateur). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan), code complet et relu.
+Dernière mise à jour : 2026-12-05. **Jalon en cours : 1.2 « Préflop HU complet »**, spécification validée par l'utilisateur le 2026-12-05 (`docs/superpowers/specs/2026-12-05-jalon-1-2-preflop-hu-design.md`) ; plan pas encore écrit, aucun code. Le jalon 1.1 « Tapis courts » (tableau ci-dessous) est clos côté code et déployé sur le VPS (port Tailscale 10000).
+
+## Jalon 1.2 : reprendre ici
+
+1. Écrire le plan avec superpowers:writing-plans, d'après la spec (qui prime sur le plan), dans `docs/superpowers/plans/2026-12-05-jalon-1-2-preflop-hu.md`, le montrer à l'utilisateur et attendre sa validation.
+2. Implémenter avec superpowers:subagent-driven-development, tâche par tâche : tests écrits, échec constaté, implémentation, tests verts, revue indépendante (spec et qualité) avant la tâche suivante. Revue de toute la branche à la fin, puis compte rendu honnête (tâches faites, sortie réelle des tests, écarts, reste).
+3. L'utilisateur ne veut pas que le travail tourne sur le Mac de développement : il passe par une session Claude Code dans le cloud (décision du 2026-12-05). La machine des calculs longs (R1 à R4, construction de l'abstraction, campagne des 46 profondeurs) est à confirmer avec lui avant R1 : la spec suppose le Mac (§ 12), une session cloud ne convient pas à des calculs de plusieurs heures.
+
+Consignes de l'utilisateur pour ce jalon (valables jusqu'à nouvel ordre) :
+- Mesurer d'abord (R1 à R4 sur de petits arbres), extrapoler, puis **demander avant tout calcul de plus de 30 minutes**. Le Mac (M2, 8 Go) entraîne parfois un réseau de neurones à côté.
+- Le VPS ne sert qu'à faire tourner l'application, **jamais à pré-calculer**. Le PC fixe (16 Go) n'est allumé que ponctuellement : dire à l'utilisateur quand il serait utile.
+- Solutions pré-calculées hors de git (spec § 8).
+- Valeurs attendues des tests du solveur (spec § 13) : ne jamais modifier une valeur ni une tolérance pour faire passer un test ; une valeur jugée fausse se démontre à l'utilisateur, travail arrêté.
+- Spec > plan. Écart (ambiguïté, impossibilité, meilleure solution évidente) : choix le plus simple, consigné dans `decisions.md` avec date et raison ; n'interrompre l'utilisateur que si le choix change ce que l'outil fait pour lui.
+- Textes visibles en français, mot pour mot depuis la spec ; identifiants en anglais.
+- Documentation (CLAUDE.md, `docs/contexte/*`) dans le même commit que le code, à chaque tâche ; un commit par tâche au minimum, stagé par chemin explicite ; ne jamais commiter `prompt-fable-solveur-poker.md`. Commit et push sur `origin/main` permis à la fin de chaque tâche relue.
+- Docker par colima, arrêté par défaut : `colima start --vm-type vz --vz-rosetta` seulement si nécessaire, `colima stop` dès qu'on arrête d'implémenter.
+- Redéployer sur le VPS seulement à la demande de l'utilisateur (`docs/deploiement.md`, « Installation réelle »).
+
+Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la rédaction (2026-12-05, MacBook M2, scripts Python jetables non versionnés) ; sources relues par un agent de recherche (Wikipedia, Waugh 2013, Johanson 2013, Szafron 2013, Lanctot 2017, GTO Wizard, HoldemResources, Miltersen et Sørensen 2007).
+
+## Jalon 1.1 « Tapis courts » (clos)
 
 | # | Tâche | État |
 |---|---|---|
@@ -25,9 +46,9 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 **CI** : verte sur `main` le 2026-12-03 après le push des tâches 6 à 13 (run 47200337540 : job `rust` 4 min 29, job `web` avec tests de bout en bout 4 min 00 ; `cargo install wasm-pack` n'a pas posé problème).
 
-## Reprendre ici
+## Jalon 1.1 : reprise
 
-Code du jalon 1.1 complet et relu (voir la dernière section). L'application tourne sur le VPS depuis le 2026-12-05 (voir « Déploiement » dans la section de la tâche 14). Suite : la partie de l'utilisateur (« Reste à faire par l'utilisateur », tâche 14), puis le jalon 1.2 dans une nouvelle session.
+Code du jalon 1.1 complet et relu (voir la dernière section). L'application tourne sur le VPS depuis le 2026-12-05 (voir « Déploiement » dans la section de la tâche 14). Reste la partie de l'utilisateur (« Reste à faire par l'utilisateur », tâche 14). Suite : jalon 1.2 (section en tête de ce fichier).
 
 Consignes et limites connues :
 

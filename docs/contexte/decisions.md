@@ -134,3 +134,9 @@ Format : date, quoi, pourquoi.
 - **Litestream pas encore lancé** : aucun compartiment S3 n'existe. Seul `app` tourne, avec des variables factices dans `.env`. Les sauvegardes ne commencent qu'une fois le compartiment créé par l'utilisateur.
 - **Mesure mémoire sur un conteneur jetable** de la même image et aux mêmes limites, plutôt que sur la production : l'API ne permet pas de supprimer une session, et la boucle de 50 mains y aurait laissé une session de test définitive.
 
+
+## 2026-12-05 : jalon 1.2, conception
+
+- Spécification `docs/superpowers/specs/2026-12-05-jalon-1-2-preflop-hu-design.md` validée par l'utilisateur. Usage précisé par lui : revoir les mains après coup (pas d'aide pendant la partie), avec une saisie ET un conseil rapides ; d'où des solutions préflop pré-calculées lues par le VPS, et l'exigence d'un postflop rapide notée pour le jalon 1.3 (spec § 16).
+- Choix pris par défaut et listés dans la spec § 16 (tailles de l'arbre, priorité HU avant le préflop à 3, licence AGPL proposée pour embarquer `postflop-solver`, stockage des solutions hors git, ouvrier lancé à la main).
+- Le travail du jalon (plan, implémentation) se fait dans une session Claude Code cloud, pas sur le Mac de développement (demande de l'utilisateur). La machine des calculs longs est à confirmer avec lui avant R1.
