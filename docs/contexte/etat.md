@@ -284,7 +284,7 @@ Spec `docs/superpowers/specs/2026-12-05-interface-table-design.md` (approuvée l
 | 2 | Table et disposition | Faite, revue approuvée |
 | 3 | Zone de commande | À faire |
 | 4 | Bouts en bout, mesure, documentation | À faire |
-| 5 | Table compacte du résultat | Faite, revue en attente |
+| 5 | Table compacte du résultat | Faite, revue : une correction importante (nom de la street caché avec des pots annexes), faite au tour 1, seconde relecture propre |
 
 ### Tâche 1 : faite, revue approuvée
 
@@ -310,7 +310,7 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 
 Reste : tâches 3 à 5.
 
-### Tâche 5 : faite, revue en attente
+### Tâche 5 : faite, revue approuvée (tour 1)
 
 Fait (front seulement) : `decisionView(record, canonical, idx)` dans `table.ts` (record coupé juste avant la `idx`-ième action du héros, construit par le même `recordView` que `tableView`, qui reçoit désormais l'attente sous forme d'étape `Step` au lieu d'un `Expect`) ; écran de résultat : table compacte en lecture seule sous l'entête, pour la décision affichée (`←`/`→`) ; mode `compact` de `PokerTable` terminé (règles sous `.compact` seulement, rendu normal inchangé).
 
