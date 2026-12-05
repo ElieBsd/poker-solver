@@ -36,8 +36,8 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 8 | Format des solutions et bibliothèque | Faite, relecture indépendante : approuvée (décodage sans panique ni allocation pilotée par une longueur forgée ; repli § 9.4 confirmé) |
 | 9 | Analyse d'une main sur l'arbre préflop | Faite, relecture indépendante : approuvée (fractions de pot, tapis, arrondis, 3 joueurs et textes § 9.6 vérifiés) |
 | 10 | Serveur : file de jobs, ouvriers, solutions | Faite, relecture indépendante : approuvée après une passe de correction (dépôt qui solde les jobs de la profondeur ; reprise par l'ouvrier seul détenteur après expiration du bail) |
-| 11 | Serveur : bibliothèque, nœud préflop, ré-analyse | Faite, revue en attente |
-| 12 | Binaire worker | À faire |
+| 11 | Serveur : bibliothèque, nœud préflop, ré-analyse | Faite, relecture indépendante : approuvée (bibliothèque échangée atomiquement, ré-analyse coalescente avec comparaison de la notation) |
+| 12 | Binaire worker | Faite, revue en attente |
 | 13 | postflop-solver, étage 4 (b), selftest, bancs R1 à R4 | À faire |
 | 14 | Différentiel contre pokerkit | À faire |
 | 15 | Front : écran de résultat généralisé | À faire |
@@ -187,7 +187,7 @@ Correctifs de la revue (tour 1, 2026-12-05, session cloud, 4 vCPU x86_64) : une 
 
 Reste : la tâche 12 écrit l'ouvrier (impose ses `--threads` à la spec reçue) ; la tâche 16 affiche la vue d'état.
 
-## Tâche 11 (1.2) : faite, revue en attente
+## Tâche 11 (1.2) : faite, relue
 
 Fait : `server::library` (`LibraryState` : instantané `Arc<Library>` sous `RwLock`, chargé au démarrage par `load_all` depuis le manifeste et `SOLUTIONS_DIR`, complété par chaque solution nouvelle, relu en entier après réécriture d'un fichier perdu) ; `server::reanalyze` (tâche de fond, demandes regroupées, une transaction par main qui relit la ligne) ; `AppState::start` (bibliothèque, tâche, passage du démarrage si `settings.analysis_solver_key` ≠ clé courante) ; `GET /api/preflop/node` (`PreflopNodeView`) et `POST /api/reanalyze` (202) ; `POST`/`PUT` de main analysés sur la bibliothèque (au lieu de `NoLibrary`). Types TS : `PreflopNodeView`, `Seat`. Reports de la tâche 9 : `decisions_round_trip_with_tree_fields` relit aussi une ligne du jalon 1.1 (colonnes de l'arbre nulles) ; `three_short_button_folds` (bouton à 2 000 jetons qui passe : S = 20 bb, celui des blindes) ; `never_panics` tire aussi le niveau 100/300 et vérifie une décision par action du héros (ces trois tests passent d'emblée : ils couvrent un comportement déjà juste). Choix dans `decisions.md` (`Notify` au lieu de `mpsc`, `stability_bb` nullable, pas de migration `0005`).
 
@@ -197,6 +197,17 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - `cargo test --workspace` (debug) : vert, moteur 210 passés, 27 ignorés ; serveur 18 (unitaires) + 10 + 1 + 18 + 18 + 6 + 5 + 4 + 8. `cargo test -p server --release` : vert. `cargo test -p engine --release analysis` : 42 passés ; `never_panics` à 20 000 cas en release : vert. Clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features`, `npm run check` (0 erreur) : verts. Serveur de développement : démarre (« profondeurs chargées : [] »), `GET /api/preflop/node` 404 JSON, `POST /api/reanalyze` 202.
 
 Reste : la tâche 15 lit `GET /api/preflop/node` (`tree_path` et `stack_bb` de la décision) ; la tâche 16 branche « Ré-analyser toutes les mains » sur `POST /api/reanalyze` ; la tâche 17 mesure la mémoire du conteneur.
+
+## Tâche 12 (1.2) : faite, revue en attente
+
+Fait : crate `crates/worker` (binaire `worker`, bibliothèque du même nom). `worker run` (revendication, calcul dans un fil, heartbeat depuis le fil principal avec la progression, `cancel` → arrêt en gardant le point de contrôle, Ctrl+C → point de contrôle puis `release` et sortie, erreur → `fail`, fin → `solutions/<sha256>.pfsol`, `PUT`, `complete`, point de contrôle effacé ; job `selftest` : `engine::selftest` (7 cartes, indexeurs flop, turn, river) et `complete` avec le rapport) ; `worker solve <spec.json> -o <fichier>` (hors ligne, reprise, Ctrl+C) ; `worker abstraction build` (estimation, arrêt sans `--yes` au-delà de 30 min) et `verify` ; `worker push-mirror`. Moteur : `SolveProgress::start_iteration` (itération de départ du passage, > 0 après reprise d'un point de contrôle). Choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- Rouge d'abord : moteur, `cargo test -p engine --release --lib preflop::solve` ne compile pas (3 erreurs `no field start_iteration`) ; ouvrier, les 8 tests d'intégration contre un binaire souche (`main` qui sort en erreur) : 8 échecs sur 8 (`cargo test -p worker --release --test queue`). Vert ensuite : `cargo test -p worker --release` 6 unitaires + 9 d'intégration en 6,1 s (debug : 6,0 s, binaire debug compris ; aucun test ignoré). Tests (`crates/worker/tests/queue.rs`, serveur de la crate `server` sur 127.0.0.1:0, `LEASE_S` = 2, `CLAIM_WAIT_S` = 0,5, abstraction triviale, spec `v1` à 6 bb, `first_check` 10⁴, point de contrôle toutes les 0,5 s, seuils nuls et plafond en secondes de calcul cumulé) : `runs_a_job_end_to_end` (job `done`, une ligne `solutions`, fichier sur le serveur et dans la copie locale sous son SHA-256, en-tête valide, 6 bb « computed », point de contrôle effacé), `kill_then_resume` (critère § 14.5 : binaire tué par `kill -9` dès un point de contrôle, job revenu en `queued` à l'expiration du bail, relancé : « Reprise au point de contrôle (itération 320000). » à cette exécution, job fini, une seule solution), `cancel_stops_worker` (annulation depuis la page « État » : arrêt au heartbeat suivant, point de contrôle gardé, ouvrier vivant), `ctrl_c_releases` (SIGINT : sortie 0, job `queued` aussitôt, tentative rendue, point de contrôle écrit), `push_mirror_is_idempotent` (3 fichiers dont un d'une autre `solver_key` : 2 téléversés puis 2 déjà présents, 1 ignoré, 2 lignes et 2 fichiers), `mismatched_key_gets_nothing`, `refuses_missing_tables` (message exact), `offline_solve_writes_solution`, `selftest_job_reports_result` (boucle dans le processus du test, contrôles factices). Mutations vérifiées : point de contrôle effacé sur `cancel` → `cancel_stops_worker` échoue ; dossier de point de contrôle toujours effacé → `kill_then_resume` ; rapport `selftest` jamais envoyé → `selftest_job_reports_result`. 15 répétitions de `--test queue` en release : aucun échec.
+- `cargo test --workspace` (debug) : vert, moteur 210 passés, 27 ignorés ; serveur 18 + 10 + 1 + 18 + 18 + 6 + 5 + 4 + 8 ; ouvrier 6 + 9. `cargo test -p engine --release preflop` : 45 passés. Clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` : verts.
+- À la main : `worker abstraction verify` sans tables → message de refus, code 1 ; `worker abstraction build` → « durée estimée 9,4 min avec 4 fil(s) » puis avancement par étape (arrêté au bout de 40 s, dossier effacé : la vraie construction se lance sur le Mac).
+
+Reste : la tâche 13 ajoute `worker bench r1..r4` et l'étage 4 (b) au rapport `selftest` (`run::selftest_report`) ; la tâche 17 écrit la procédure du Mac (`caffeinate -i worker run …`, `abstraction build`, `push-mirror`).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

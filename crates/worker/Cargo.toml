@@ -1,0 +1,19 @@
+[package]
+name = "worker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+engine = { path = "../engine" }
+clap = { version = "4", features = ["derive"] }
+ctrlc = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+server = { path = "../server" }
+axum = "0.8"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }

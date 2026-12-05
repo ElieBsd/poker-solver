@@ -54,6 +54,9 @@ pub struct SolveSpec {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SolveProgress {
     pub iterations: u64,
+    /// Itération de départ de ce passage : 0 pour un calcul neuf, celle du point de contrôle
+    /// repris sinon (l'ouvrier annonce la reprise).
+    pub start_iteration: u64,
     /// Dernière stabilité mesurée.
     pub stability: Option<Stability>,
     /// Secondes restantes estimées : stabilité supposée décroître en 1/√itérations jusqu'aux
@@ -248,6 +251,7 @@ fn solve_sliced(
     };
     let mut last: Option<(u64, Evaluation)> =
         st.last.as_ref().map(|s| (s.iteration, s.evaluation()));
+    let start_iteration = m.iteration();
     let eval_seed = spec.seed ^ EVAL_SEED_SALT;
     let eval = |m: &Mccfr<'_, PreflopGame>| {
         let avg = m.tables().average(game.layout());
@@ -300,6 +304,7 @@ fn solve_sliced(
             st.next_check = st.next_check.saturating_mul(2);
             progress(&SolveProgress {
                 iterations: it,
+                start_iteration,
                 stability: stab,
                 eta_s: eta(spec, &st, it, rate, elapsed()),
             });
@@ -341,6 +346,7 @@ fn solve_sliced(
         }
         progress(&SolveProgress {
             iterations: m.iteration(),
+            start_iteration,
             stability: st.stability,
             eta_s: eta(spec, &st, m.iteration(), rate, elapsed()),
         });
@@ -494,6 +500,7 @@ mod tests {
         let (a, sa, pa) = solve(&sp, None, None);
         assert_eq!(sa.iterations, 8_000);
         assert!(!sa.stopped);
+        assert!(pa.iter().all(|p| p.start_iteration == 0), "calcul neuf");
         // Mesures à 1 000, 2 000, 4 000 et 8 000 itérations ; stabilité dès la deuxième.
         let checks: Vec<u64> = pa
             .iter()
@@ -520,6 +527,10 @@ mod tests {
         assert_eq!(ck.len(), 1, "un seul fichier de point de contrôle");
         let (_, s2, p2) = run(&sp, Some(&dir), Some(5_000), true);
         assert_eq!(p2[0].iterations, 1_501, "reprise, pas recommencé");
+        assert!(
+            p2.iter().all(|p| p.start_iteration == 1_500),
+            "itération de reprise"
+        );
         assert!(s2.stopped);
         assert_eq!(s2.iterations, 5_000);
         let (c, s3, p3) = solve(&sp, Some(&dir), None);
@@ -545,6 +556,7 @@ mod tests {
         };
         let (e, s, p) = solve(&other, Some(&dir), None);
         assert!(p[0].iterations < s1.iterations.min(1_000) + 1);
+        assert_eq!(p[0].start_iteration, 0, "point de contrôle ignoré");
         let (fresh, sf, _) = solve(&other, None, None);
         assert_eq!(e, fresh);
         assert_eq!(s.iterations, sf.iterations);
