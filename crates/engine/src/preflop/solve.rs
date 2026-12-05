@@ -67,8 +67,8 @@ pub struct SolveStats {
     pub iterations: u64,
     /// Secondes de calcul, reprises comprises.
     pub duration_s: f64,
-    /// Stabilité finale : entre les deux dernières évaluations (`Stability::UNKNOWN` s'il n'y en
-    /// a eu qu'une).
+    /// Stabilité finale : entre les deux derniers points de mesure (itérations doublées),
+    /// `Stability::UNKNOWN` avant le deuxième.
     pub stability: Stability,
     /// Arrêté par le drapeau d'arrêt (point de contrôle écrit) : l'évaluation rendue est celle de
     /// l'état courant, pas une solution finie.
@@ -261,11 +261,17 @@ fn solve_sliced(
         Ok((e, stats))
     };
 
+    // Évaluation à l'itération courante : celle du dernier point de mesure s'il est là.
+    let current = |m: &Mccfr<'_, PreflopGame>, last: &Option<(u64, Evaluation)>| match last {
+        Some((i, e)) if *i == m.iteration() => e.clone(),
+        _ => eval(m),
+    };
+
     loop {
         let it = m.iteration();
         if stop.load(Ordering::Relaxed) {
             save(&m, &mut st, &last)?;
-            return finish(eval(&m), it, st.stability, true);
+            return finish(current(&m, &last), it, st.stability, true);
         }
         if it >= st.next_check {
             // Point de mesure.
@@ -287,10 +293,10 @@ fn solve_sliced(
             continue;
         }
         if it >= spec.max_iterations || elapsed() >= spec.max_seconds {
-            // Plafond hors d'un point de mesure : stabilité contre la dernière mesure.
-            let e = eval(&m);
-            let stab = last.as_ref().map(|(_, prev)| stability(prev, &e));
-            return finish(e, it, stab, false);
+            // Plafond : la stabilité reste celle des deux derniers points de mesure (itérations
+            // doublées, spec § 7.4), inconnue s'il y en a eu moins de deux ; comparer à une
+            // évaluation prise moins de deux fois plus loin (ou au même point) la sous-estimerait.
+            return finish(current(&m, &last), it, st.stability, false);
         }
         // Tranche : jusqu'au prochain point de mesure ou plafond d'itérations, environ `slice_s`
         // secondes sans dépasser le plafond de temps ; point de contrôle après la tranche s'il
@@ -520,13 +526,20 @@ mod tests {
         assert_eq!(s.iterations, 2_000);
         assert!(!s.stopped);
         assert!(s.stability.ev_bb.is_finite());
-        // Plafond d'itérations hors de la grille de mesure : stabilité contre la dernière mesure.
+        // Plafond d'itérations hors de la grille de mesure : stabilité des deux derniers points
+        // de mesure (1 000 et 2 000), pas d'une comparaison entre 2 000 et 3 000.
         let capped = SolveSpec {
             max_iterations: 3_000,
             ..spec(10.0, TreeConfig::jam_fold())
         };
-        let (_, s, _) = solve(&capped, None, None);
+        let (_, s, p) = solve(&capped, None, None);
         assert_eq!(s.iterations, 3_000);
+        let at_2000 = p
+            .iter()
+            .find(|p| p.iterations == 2_000 && p.stability.is_some())
+            .and_then(|p| p.stability)
+            .expect("mesure à 2 000");
+        assert_eq!(s.stability, at_2000);
         assert!(s.stability.ev_bb > 0.0 && s.stability.ev_bb.is_finite());
         // Plafond de temps nul : une seule évaluation, sans stabilité.
         let timed = SolveSpec {
@@ -537,6 +550,38 @@ mod tests {
         assert_eq!(s.iterations, 0);
         assert_eq!(s.stability.ev_bb, f64::INFINITY);
         assert_eq!(e.nodes.len(), 2);
+    }
+
+    #[test]
+    fn cap_right_after_a_single_measurement_is_unknown() {
+        // Arrêt à 1 000 itérations exactement (premier point de mesure, pas encore mesuré), puis
+        // reprise avec un plafond de temps nul : une seule mesure, donc stabilité inconnue (et
+        // non {0, 0} par comparaison d'une évaluation avec elle-même).
+        let dir = temp_dir("cap-after-check");
+        let sp = SolveSpec {
+            checkpoint_every_s: 1e9,
+            ..spec(8.0, TreeConfig::v1())
+        };
+        let (_, s1, _) = run(&sp, Some(&dir), Some(1_000), true);
+        assert!(s1.stopped);
+        assert_eq!(s1.iterations, 1_000);
+        let timed = SolveSpec {
+            max_seconds: 0.0,
+            ..sp.clone()
+        };
+        let (e, s, p) = solve(&timed, Some(&dir), None);
+        assert_eq!(s.iterations, 1_000);
+        assert!(!s.stopped);
+        assert_eq!(s.stability, Stability::UNKNOWN);
+        assert_eq!(p.len(), 1, "la mesure à 1 000 seulement");
+        assert_eq!(p[0].stability, None);
+        // L'évaluation rendue est celle du point de mesure, comme dans un calcul d'un trait.
+        let one = SolveSpec {
+            max_iterations: 1_000,
+            ..sp
+        };
+        assert_eq!(e, solve(&one, None, None).0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
