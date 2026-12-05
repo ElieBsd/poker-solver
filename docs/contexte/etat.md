@@ -282,7 +282,7 @@ Spec `docs/superpowers/specs/2026-12-05-interface-table-design.md` (approuvée l
 |---|---|---|
 | 1 | Logique pure (vue de table, édition de la ligne, montants prédéfinis) | Faite, revue approuvée |
 | 2 | Table et disposition | Faite, revue approuvée |
-| 3 | Zone de commande | À faire |
+| 3 | Zone de commande | Faite, revue : une correction importante (sélecteur de l'abattage sous la ligne de flottaison en 1 440 × 900), faite au tour 1, seconde relecture propre |
 | 4 | Bouts en bout, mesure, documentation | À faire |
 | 5 | Table compacte du résultat | Faite, revue : une correction importante (nom de la street caché avec des pots annexes), faite au tour 1, seconde relecture propre |
 
@@ -298,7 +298,7 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 
 Reste : tâches 2 à 5 (composants, page, Playwright, mesure du coût par frappe).
 
-### Tâche 2 : faite, revue en attente
+### Tâche 2 : faite, revue approuvée
 
 Fait (front seulement) : `PlayingCard.svelte` (face à 4 couleurs, dos, emplacement en creux, liserés « supposée » et « en cours »), `PokerTable.svelte` (rendu de `tableView` : rebord, feutre, plaques, mises et jetons, bouton, board, pot, total, pots annexes, mention centrale, « État avant l'erreur »), page `/s/{id}` en deux colonnes (table, panneau « Relecture ») puis ligne, guide provisoire, liste ; largeur 76 rem sur cette page. La page analyse la ligne (`parseOrError`) et la passe à `HandLine`, à la table, à la relecture et au guide. Remarques mineures de la revue de la tâche 1 réglées (`decisions.md`).
 
@@ -323,6 +323,19 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 Correction de revue (2026-12-05, même machine) : pots annexes sur leur propre ligne en mode compact et étiquette de street ancrée au board (elle passait sous la plaque du siège en haut à gauche avec des pots annexes) ; surcharges compactes rendues indépendantes de la grande table ; tests ajoutés (décision implicite du héros, deuxième décision sur la même street, tapis/passe en tête-à-tête, `←`/`→` qui redessinent la table, pots annexes sur leur ligne). `npm test` 180 passés, `npm run check` 0 erreur, `npm run e2e` 12 passés ; contrôle visuel du cas de la revue (piles 10 000 / 10 000 / 3 000, `g asjd 500 a 6000 c / kh7s2d 1500 c / 9s x x / jc x x g`, décision du flop) à 1 280 × 800 et 1 440 × 900, et du tête-à-tête : rien ne se chevauche (pots annexes à 6 px au-dessus de la pastille « À parler »).
 
 Reste : tâches 3 et 4 ; puis la recette manuelle du § 8.4 (utilisateur).
+
+### Tâche 3 : faite, revue approuvée (tour 1)
+
+Fait (front seulement, aucun type sérialisé ni code Rust changé) : `CardPicker.svelte` (grille 4 × 13 à focus itinérant), `ActionBar.svelte` (boutons d'après `legal`, montants prédéfinis, champ « autre montant » et son aperçu), `CommandZone.svelte` (choisit selon `expect` : position du héros et sélecteur, sélecteur du board, résultat et cartes montrées, barre d'actions, « Main terminée » ; « ⌫ Retirer » et « Valider » ; `GUIDE_KEYS`) à la place de `GuideBand` (supprimé) ; `HandLine` expose `append`, `setHead`, `dropLast(ctx)`, `save` ; la page relaie la zone de commande vers ces méthodes et ne reprend plus le focus d'un élément `data-keeps-focus`. Reports de revue : `dropLastToken` retire tout le dernier jeton d'une ligne qui finit par un séparateur ; tests ajoutés pour la street préflop ouverte (`basjd450`), « Relance », « Paie », `boardTarget` au turn et à la river ; remarques de la revue de la tâche 2 : contrastes des textes clairs du feutre et d'un siège couché, pastille « À parler » et bouton « D » qui couvraient les cartes du héros, test de `PokerTable` à deux rendus.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- Rouge d'abord : `npx vitest run src/lib/components src/routes/s/\[id\]/page.test.ts` → `CardPicker.svelte`, `ActionBar.svelte`, `CommandZone.svelte` introuvables, 5 tests de `HandLine` (`component.append is not a function`…) et 8 tests de page en échec ; `line.test.ts` : 1 échec (`'b AsJd 450 '` → `'b AsJd 450'`).
+- Vert : `npm test` 213 passés (17 fichiers), sortie sans avertissement ; `npm run check` 0 erreur, 0 avertissement ; `npm run build` vert.
+- Non-régression : `npm run build && PLAYWRIGHT_CHROMIUM_PATH=… npm run e2e` → 12 passés sans modification des parcours (2,4 min, compilation du serveur comprise) ; Rust inchangé, `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build -p engine --no-default-features`, `cargo test --workspace` (debug) verts.
+- Contrôle dans Chromium 1243 (serveur release en mode dev, `WEB_DIR=web/build`, Playwright, facteur 2) : clics sur As, Jd, « Min » → `AsJd 400`, focus resté dans la ligne ; `Tab` depuis la ligne → « As de pique » ; flèches et `Entrée` choisissent, le focus revient sur la carte tant que la grille est là, puis dans la ligne quand le flop est complet ; clic dans « autre montant » : le focus y reste, `p50` → « = 600 · 3 bb · 50 % du pot », `Entrée` insère `600` et rend le focus à la ligne.
+- Hauteurs : à 1 440 × 900, barre d'actions au flop : la zone de commande entière tient (bas vers 880 px) ; sélecteur (cartes du héros) : tient juste ; sélecteur du flop : la forme canonique en plus, la dernière rangée et `GUIDE_KEYS` passent sous le pli d'environ 35 px. À 1 280 × 800, au flop, la ligne et les deux premières rangées de la barre sont visibles sans défilement.
+
+Reste : tâches 4 et 5.
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

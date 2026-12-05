@@ -152,6 +152,12 @@ describe('dropLastToken', () => {
 		expect(dropLastToken(ctxA, 'b AsJd 1,2k')).toBe('b AsJd');
 		expect(dropLastToken(ctxA, 'b AsJd')).toBe('b As');
 	});
+	test('a line ending with a separator loses its last token, not only the separator', () => {
+		expect(dropLastToken(ctxA, 'b AsJd 450 ')).toBe('b AsJd');
+		expect(dropLastToken(ctxA, 'b AsJd 450 c c / ')).toBe('b AsJd 450 c');
+		expect(dropLastToken(ctxA, 'b AsJd 450 c c / Kh7s ')).toBe('b AsJd 450 c c / Kh');
+		expect(dropLastToken(ctxA, '  ')).toBe('');
+	});
 });
 
 describe('setHeadLetter', () => {

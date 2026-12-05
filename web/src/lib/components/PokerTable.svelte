@@ -214,11 +214,17 @@
 		text-align: center;
 		white-space: nowrap;
 	}
+	/* Textes clairs sur le feutre (§ 3.6, contraste ≥ 4,5:1) : sur pastille sombre, la maquette
+	   (blanc à 55-60 % sur le vert) restait vers 3:1. */
 	.street {
+		display: inline-block;
 		font-size: 0.72rem;
 		letter-spacing: 0.14em;
 		text-transform: uppercase;
-		color: rgba(255, 255, 255, 0.6);
+		color: #d9dde3;
+		background: rgba(0, 0, 0, 0.38);
+		border-radius: 999px;
+		padding: 0 8px;
 		margin-bottom: 6px;
 	}
 	.board {
@@ -230,7 +236,11 @@
 		gap: 4px;
 	}
 	.mention {
-		margin-top: 8px;
+		width: fit-content;
+		margin: 8px auto 0;
+		padding: 0 10px;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.38);
 		font-weight: 600;
 		letter-spacing: 0.04em;
 	}
@@ -246,14 +256,18 @@
 	}
 	.pot .bb,
 	.sub {
-		color: rgba(255, 255, 255, 0.7);
+		color: #c9ced6;
 		font-size: 0.8rem;
 	}
 	.sub {
 		display: flex;
 		justify-content: center;
 		gap: 16px;
-		margin-top: 3px;
+		width: fit-content;
+		margin: 3px auto 0;
+		padding: 0 10px;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.38);
 	}
 
 	/* Sièges. */
@@ -281,8 +295,19 @@
 		bottom: 0;
 		transform: translateX(-50%);
 	}
-	.seat.folded {
+	/* Siège couché : effacé sans passer ses textes sous 4,5:1 (§ 3.6) ; une opacité de 45 % sur
+	   tout le siège laissait « Passe » vers 3,6:1 et le nom vers 3,9:1. Seules les cartes (le
+	   héros garde les siennes) sont estompées ; plaque éteinte, textes en gris lisible. */
+	.seat.folded .cards {
 		opacity: 0.45;
+	}
+	.seat.folded .plate {
+		border-color: #23272e;
+		box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+	}
+	.seat.folded .who,
+	.seat.folded .stack {
+		color: var(--muted);
 	}
 	.cards {
 		position: relative;
@@ -323,10 +348,13 @@
 			0 0 22px rgba(232, 184, 74, 0.35),
 			0 6px 18px rgba(0, 0, 0, 0.45);
 	}
+	/* Sur le bord bas de la plaque : en haut, elle couvrait les cartes du siège. */
 	.toact-tag {
 		position: absolute;
-		top: -11px;
-		right: 10px;
+		bottom: -10px;
+		left: 50%;
+		transform: translateX(-50%);
+		white-space: nowrap;
 		background: var(--amber);
 		color: #1b1608;
 		font-size: 0.7rem;
@@ -379,6 +407,10 @@
 		border-radius: 999px;
 		padding: 1px 10px;
 	}
+	/* Mention sous la plaque : place laissée à la pastille « À parler ». */
+	.seat.toact .tag {
+		margin-top: 13px;
+	}
 	.tag.outcome {
 		color: var(--text);
 		font-weight: 600;
@@ -408,9 +440,10 @@
 			0 2px 4px rgba(0, 0, 0, 0.5),
 			inset 0 -2px 0 rgba(0, 0, 0, 0.15);
 	}
+	/* Héros : à droite de la plaque (la mention est à gauche), loin de ses cartes. */
 	.seat.bottom .dealer {
-		left: calc(100% - 26px);
-		top: 18px;
+		left: calc(100% + 8px);
+		bottom: 18px;
 	}
 	.seat.top-left .dealer {
 		left: calc(100% + 8px);

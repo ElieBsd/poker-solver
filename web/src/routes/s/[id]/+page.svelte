@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { getHand, getSession, patchSession, saveHand, updateHand } from '#lib/api.ts';
-	import GuideBand from '#lib/components/GuideBand.svelte';
+	import CommandZone from '#lib/components/CommandZone.svelte';
 	import HandLine from '#lib/components/HandLine.svelte';
 	import HandList from '#lib/components/HandList.svelte';
 	import HelpPanel from '#lib/components/HelpPanel.svelte';
@@ -38,7 +38,8 @@
 	const browsing = $derived(editing !== null && line === editing.notation);
 	// Une main rappelée se lit (et se dessine) dans son propre contexte, jamais celui de la session.
 	const ctx = $derived(editing?.ctx ?? session.ctx);
-	// Une seule analyse par frappe, partagée par la ligne, la table, la relecture et le guide.
+	// Une seule analyse par frappe, partagée par la ligne, la table, la relecture et la zone de
+	// commande.
 	const parsed = $derived(parseOrError(ctx, line));
 	const view = $derived(tableView(ctx, line, parsed.result));
 	const record = $derived(parsed.result?.record ?? null);
@@ -137,8 +138,10 @@
 		handLine?.focus();
 	}
 
-	// Focus permanent : un clic ailleurs (hors sélection de texte) le rend à la ligne.
-	function onclick() {
+	// Focus permanent : un clic ailleurs (hors sélection de texte) le rend à la ligne, sauf dans un
+	// champ qui garde le focus (« autre montant » de la barre d'actions).
+	function onclick(e: MouseEvent) {
+		if (e.target instanceof Element && e.target.closest('[data-keeps-focus]')) return;
 		if (window.getSelection()?.isCollapsed ?? true) handLine?.focus();
 	}
 </script>
@@ -175,10 +178,18 @@
 	note={editing ? `Modification de la main ${editing.seq}` : ''}
 />
 
-<!-- Provisoire : remplacé par la zone de commande (lot interface table, tâche 3). -->
-<div class="guide-panel">
-	<GuideBand expect={parsed.result?.expect ?? null} {ctx} {record} />
-</div>
+<!-- Les boutons et le sélecteur n'écrivent que du texte de notation, par les méthodes de la ligne. -->
+<CommandZone
+	{ctx}
+	{line}
+	result={parsed.result}
+	{view}
+	onappend={(text, glue) => handLine.append(text, glue)}
+	onhead={(letter) => handLine.setHead(letter)}
+	ondrop={() => handLine.dropLast(ctx)}
+	onsave={() => void handLine.save()}
+	onreturn={() => handLine.focus()}
+/>
 
 {#if pageError}<p class="error" role="alert">{pageError}</p>{/if}
 
@@ -217,11 +228,5 @@
 	.review-panel :global(.review) {
 		border-bottom: none;
 		padding-top: 0;
-	}
-	.guide-panel {
-		margin-top: 0.75rem;
-		border: 1px solid var(--border);
-		border-radius: 8px;
-		background: var(--panel);
 	}
 </style>

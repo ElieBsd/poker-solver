@@ -173,3 +173,62 @@ test('a warning already visible does not cost a second Enter', async () => {
 	await press(input, 'Enter');
 	expect(submit).toHaveBeenCalledTimes(1);
 });
+
+// Méthodes appelées par la zone de commande (spec interface table § 5.5).
+function withMethods(line = '', ctx: SessionCtx = ctxA) {
+	const submit = slowSave();
+	const { component } = render(HandLineHarness, { props: { ctx, submit, line } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	return { component, input, submit };
+}
+
+test('append writes at the end of the line, caret at the end, focus kept', async () => {
+	const { component, input } = withMethods();
+	input.blur();
+	component.append('As');
+	component.append('Jd', 'attach');
+	expect(input.value).toBe('AsJd');
+	expect(input.selectionStart).toBe(4);
+	expect(document.activeElement).toBe(input);
+	// Curseur au milieu : l'ajout se fait quand même en fin de ligne.
+	input.setSelectionRange(1, 1);
+	component.append('450');
+	expect(input.value).toBe('AsJd 450');
+	expect(input.selectionStart).toBe(8);
+	// La valeur liée suit : la forme canonique est celle de la nouvelle ligne.
+	await waitFor(() => expect(screen.getByText('AsJd 450')).toBeTruthy());
+});
+
+test('dropLast removes the last token, setHead writes the head letter', () => {
+	const { component, input } = withMethods('b AsJd 450');
+	component.dropLast();
+	expect(input.value).toBe('b AsJd');
+	component.setHead('g');
+	expect(input.value).toBe('g AsJd');
+	expect(input.selectionStart).toBe(6);
+});
+
+test('setHead on a bare head letter replaces it', () => {
+	const { component, input } = withMethods('b');
+	component.setHead('g');
+	expect(input.value).toBe('g');
+});
+
+test('save is Enter: same lock, saved once', async () => {
+	const { component, input, submit } = withMethods('s k9s a', ctxB);
+	void component.save();
+	void component.save();
+	expect(submit).toHaveBeenCalledTimes(1);
+	expect(submit).toHaveBeenCalledWith({ line: 's k9s a', draft: false });
+	await waitFor(() => expect(input.value).toBe(''));
+	expect(submit).toHaveBeenCalledTimes(1);
+});
+
+test('save reveals a hidden trailing diagnostic first, like Enter', async () => {
+	const { component, submit } = withMethods('basjd300');
+	await component.save();
+	expect(submit).not.toHaveBeenCalled();
+	expect(screen.getByText('Relance sous le minimum (400) : acceptée')).toBeTruthy();
+	await component.save();
+	expect(submit).toHaveBeenCalledTimes(1);
+});

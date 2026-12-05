@@ -90,10 +90,16 @@ test('a flop being typed: pending cards and the missing slot are highlighted', (
 });
 
 test('read-only: no expected-slot highlight and no error flag', () => {
-	render(PokerTable, { props: { view: viewOf('basjd450cckh7s'), readonly: true, compact: true } });
-	expect(screen.getByTestId('board').querySelectorAll('.card.target')).toHaveLength(0);
-	render(PokerTable, { props: { view: viewOf('basjd450cckh7s2dx600 x'), readonly: true } });
-	expect(screen.queryByText("État avant l'erreur")).toBeNull();
+	// Deux tables dans le même document : chaque requête reste dans son conteneur.
+	const pending = render(PokerTable, {
+		props: { view: viewOf('basjd450cckh7s'), readonly: true, compact: true }
+	});
+	expect(within(pending.container).getByTestId('board').querySelectorAll('.card.target')).toHaveLength(0);
+	const faulty = render(PokerTable, {
+		props: { view: viewOf('basjd450cckh7s2dx600 x'), readonly: true }
+	});
+	expect(within(faulty.container).getByTestId('poker-table')).toBeTruthy();
+	expect(within(faulty.container).queryByText("État avant l'erreur")).toBeNull();
 });
 
 test('a folded seat is dimmed and keeps « Passe »', () => {

@@ -132,6 +132,23 @@ describe('tableView', () => {
 		expect(v.seats[0].cards).toEqual([{ card: 'As', assumed: false, pending: true }, null]);
 		expect(v.pending).toEqual(['As']);
 	});
+	test('open preflop street with a record: raise and call labels, no central pot', () => {
+		const v = view('basjd450');
+		expect(v.seats.map((s) => s.bet)).toEqual([450, 100, 200]);
+		expect(v.seats.map((s) => s.lastAction)).toEqual(['Relance', null, null]);
+		expect(v.seats.filter((s) => s.toAct).map((s) => s.seat)).toEqual([1]);
+		expect([v.stage, v.streetLabel, v.pot, v.total]).toEqual(['action', 'Préflop', null, 750]);
+		const called = view('basjd450c');
+		expect(called.seats.map((s) => s.bet)).toEqual([450, 450, 200]);
+		expect(called.seats.map((s) => s.lastAction)).toEqual(['Relance', 'Paie', null]);
+	});
+	test('turn and river expected: board target', () => {
+		const turn = view('basjd450cckh7s2dx600cf');
+		expect([turn.stage, turn.streetLabel, turn.boardTarget]).toEqual(['board', 'Turn', 4]);
+		const river = view('basjd450cckh7s2dx600cf9sxx');
+		expect([river.stage, river.streetLabel, river.boardTarget]).toEqual(['board', 'River', 5]);
+		expect(river.board.map((c) => c?.card ?? null)).toEqual(['Kh', '7s', '2d', '9s', null]);
+	});
 	test('invalid context gives no table', () => {
 		// Review Focus 4
 		const ctx = { ...ctxB, players: ['Héros'], stacks: [11600] };

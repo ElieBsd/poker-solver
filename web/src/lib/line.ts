@@ -47,9 +47,11 @@ const AMOUNT_AT_END = /(?:p\d*|\d+(?:[.,]\d+)?[kb]?)$/i;
 /**
  * « ⌫ Retirer » (spec § 5.4) : une carte si la ligne sans elle attend des cartes (ce qui distingue
  * la carte `5c` de `5` suivi de « payer »), sinon un montant, sinon un caractère ; puis les
- * séparateurs finaux.
+ * séparateurs finaux. Une ligne qui finit par un séparateur perd aussi son dernier jeton (un clic,
+ * un jeton).
  */
-export function dropLastToken(ctx: SessionCtx, line: string): string {
+export function dropLastToken(ctx: SessionCtx, input: string): string {
+	const line = input.replace(TRAILING_SEPARATORS, '');
 	let rest: string;
 	const amount = AMOUNT_AT_END.exec(line);
 	if (CARD_AT_END.test(line) && expectsCards(parseLine(ctx, line.slice(0, -2)).expect)) {

@@ -8,10 +8,19 @@
 	import { onMount, tick } from 'svelte';
 	import { ApiFailure } from '#lib/api.ts';
 	import { digitFromKey, shortcutFromKey, type Shortcut } from '#lib/keys.ts';
-	import { insertText, underline, visibleDiagnostics } from '#lib/line.ts';
+	import {
+		appendToken,
+		dropLastToken,
+		insertText,
+		setHeadLetter,
+		underline,
+		visibleDiagnostics,
+		type Glue
+	} from '#lib/line.ts';
 	import type { Diagnostic } from '#lib/types/Diagnostic.ts';
 	import type { HandInput } from '#lib/types/HandInput.ts';
 	import type { ParseResult } from '#lib/types/ParseResult.ts';
+	import type { SessionCtx } from '#lib/types/SessionCtx.ts';
 
 	type Props = {
 		/** Texte tapé ; la page le remplit pour ↑ et Ctrl+D. */
@@ -86,6 +95,43 @@
 		if (backdrop && input) backdrop.scrollLeft = input.scrollLeft;
 	}
 
+	/**
+	 * Remplace toute la ligne (zone de commande) : `input.value` d'abord, curseur et défilement en
+	 * fin, puis la valeur liée (même ordre que la frappe, piège AZERTY), et le focus reste ici.
+	 */
+	function replaceLine(next: string) {
+		if (saving) return;
+		input.value = next;
+		input.setSelectionRange(next.length, next.length);
+		input.scrollLeft = input.scrollWidth;
+		line = next;
+		syncScroll();
+		focus();
+	}
+
+	/** Ajoute un jeton en fin de ligne (carte, action, montant ; spec interface table § 4.3). */
+	export function append(text: string, glue?: Glue) {
+		replaceLine(appendToken(line, text, glue));
+	}
+
+	/** Écrit ou remplace la lettre d'entête `b`/`s`/`g` (choix de position, § 4.5). */
+	export function setHead(letter: 'b' | 's' | 'g') {
+		replaceLine(setHeadLetter(line, letter));
+	}
+
+	/**
+	 * « ⌫ Retirer » : le dernier jeton. `ctx` = contexte d'analyse de la ligne (celui de la main
+	 * rappelée en mode modification) ; ne pas appeler si son analyse a levé.
+	 */
+	export function dropLast(ctx: SessionCtx) {
+		replaceLine(dropLastToken(ctx, line));
+	}
+
+	/** « Valider » : exactement `Entrée` (même verrou, même premier `Entrée` révélateur). */
+	export function save(): Promise<void> {
+		return submitLine(false);
+	}
+
 	function insert(text: string) {
 		const start = input.selectionStart ?? line.length;
 		const end = input.selectionEnd ?? start;
@@ -105,7 +151,7 @@
 		);
 	}
 
-	async function save(draft: boolean) {
+	async function submitLine(draft: boolean) {
 		if (saving || line.trim() === '') return;
 		if (!draft) {
 			// Un diagnostic masqué sur un montant en fin de ligne (avertissement compris) se montre
@@ -148,8 +194,8 @@
 		const shortcut = shortcutFromKey(e, line.trim() === '', browsing);
 		if (shortcut === null) return;
 		e.preventDefault();
-		if (shortcut === 'save') void save(false);
-		else if (shortcut === 'draft') void save(true);
+		if (shortcut === 'save') void submitLine(false);
+		else if (shortcut === 'draft') void submitLine(true);
 		else {
 			if (shortcut === 'clear') line = '';
 			onshortcut(shortcut);

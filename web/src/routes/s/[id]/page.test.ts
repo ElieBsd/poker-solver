@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import * as api from '#lib/api.ts';
 import { parseLine } from '#lib/engine.ts';
+import { GUIDE_KEYS } from '#lib/describe.ts';
 import { ctxA, ctxB, erase, loadEngine, press, type } from '#lib/test-utils.ts';
 import type { HandView } from '#lib/types/HandView.ts';
 import type { SessionView } from '#lib/types/SessionView.ts';
@@ -248,4 +249,129 @@ test('a finished session shows why instead of an invalid-context error', async (
 	await press(input, 'ArrowUp');
 	await waitFor(() => expect(input.value).toBe('s k9s a'));
 	expect(screen.queryByText(ended)).toBeNull();
+});
+
+// Zone de commande (spec interface table § 4, § 5).
+
+/** Clic souris : `mousedown` (doit être empêché, le focus reste dans la ligne) puis `click`. */
+async function click(el: HTMLElement) {
+	expect(await fireEvent.mouseDown(el)).toBe(false);
+	await fireEvent.click(el);
+}
+
+test('mixed entry: cards and buttons keep the focus in the line', async () => {
+	render(Page, { props: { data: { session: sessionA } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	await type(input, 'basjd450cc');
+	for (const name of ['Roi de cœur', 'Sept de pique', 'Deux de carreau']) {
+		await click(screen.getByRole('gridcell', { name }));
+	}
+	expect(input.value).toBe('basjd450cc / Kh7s2d');
+	expect(screen.getByText('b AsJd 450 c c / Kh7s2d')).toBeTruthy();
+	await click(screen.getByRole('button', { name: 'Check' }));
+	expect(input.value).toBe('basjd450cc / Kh7s2d x');
+	expect(document.activeElement).toBe(input);
+	// Marc mise 600 au clavier, Héros paie à la souris.
+	await type(input, ' 600');
+	await click(screen.getByRole('button', { name: 'Payer 600' }));
+	expect(input.value).toBe('basjd450cc / Kh7s2d x 600 c');
+	expect(document.activeElement).toBe(input);
+	expect(api.saveHand).not.toHaveBeenCalled();
+});
+
+test('the command zone follows what the line expects', async () => {
+	render(Page, { props: { data: { session: sessionA } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	expect(screen.getByText('Tes cartes ? (ex. asjd, ajo, 99)')).toBeTruthy();
+	expect(screen.getByRole('grid', { name: 'Sélecteur de cartes' })).toBeTruthy();
+	expect(screen.queryByTestId('action-bar')).toBeNull();
+	await type(input, 'basjd');
+	expect(screen.queryByRole('grid')).toBeNull();
+	expect(screen.getByTestId('action-bar')).toBeTruthy();
+	expect(screen.getByText('À Héros de parler')).toBeTruthy();
+	await type(input, '450cc');
+	expect(screen.getByText('Flop ? (3 cartes)')).toBeTruthy();
+	expect(screen.getByText(GUIDE_KEYS)).toBeTruthy();
+});
+
+test('Valider saves like Enter, once', async () => {
+	// Review Focus 2
+	vi.mocked(api.saveHand).mockImplementation(
+		(_id, _input) => new Promise((resolve) => setTimeout(() => resolve(hands[8]), 50))
+	);
+	render(Page, { props: { data: { session } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	const valider = screen.getByRole('button', { name: 'Valider' }) as HTMLButtonElement;
+	expect(valider.disabled).toBe(true);
+	await type(input, 's k9s a');
+	expect(valider.disabled).toBe(false);
+	await click(valider);
+	await click(valider);
+	await waitFor(() => expect(input.value).toBe(''));
+	expect(api.saveHand).toHaveBeenCalledTimes(1);
+	expect(api.saveHand).toHaveBeenCalledWith(1, { line: 's k9s a', draft: false });
+	expect(document.activeElement).toBe(input);
+});
+
+test('the other-amount field keeps the focus', async () => {
+	// Review Focus 3
+	render(Page, { props: { data: { session: sessionA } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	await type(input, 'basjd450cckh7s2dx600');
+	const field = screen.getByPlaceholderText('autre montant') as HTMLInputElement;
+	field.focus();
+	await fireEvent.click(field);
+	expect(document.activeElement).toBe(field);
+	// Entrée y insère le montant et rend le focus à la ligne ; Échap le rend sans rien insérer.
+	await type(field, '1250');
+	await press(field, 'Enter');
+	expect(input.value).toBe('basjd450cckh7s2dx600 1250');
+	expect(document.activeElement).toBe(input);
+});
+
+test('Escape in the other-amount field returns to the line', async () => {
+	render(Page, { props: { data: { session: sessionA } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	await type(input, 'basjd450cckh7s2dx600');
+	const field = screen.getByPlaceholderText('autre montant') as HTMLInputElement;
+	field.focus();
+	await type(field, '1250');
+	await press(field, 'Escape');
+	expect(input.value).toBe('basjd450cckh7s2dx600');
+	expect(document.activeElement).toBe(input);
+});
+
+test('position switch writes the header letter', async () => {
+	render(Page, { props: { data: { session: sessionA } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	const segment = (name: string) => screen.getByRole('button', { name });
+	expect(segment('BTN').getAttribute('aria-pressed')).toBe('true');
+	await click(segment('SB'));
+	expect(input.value).toBe('s');
+	expect(segment('SB').getAttribute('aria-pressed')).toBe('true');
+	expect(segment('BTN').getAttribute('aria-pressed')).toBe('false');
+	await click(segment('BB'));
+	expect(input.value).toBe('g');
+	expect(document.activeElement).toBe(input);
+});
+
+test('Retirer drops the last token', async () => {
+	render(Page, { props: { data: { session: sessionA } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	await type(input, 'basjd450cckh7s2d');
+	await click(screen.getByRole('button', { name: 'Retirer' }));
+	expect(input.value).toBe('basjd450cckh7s');
+	expect(document.activeElement).toBe(input);
+});
+
+test('a recalled hand: Retirer reads the line in its own context', async () => {
+	// Main à 3 joueurs rappelée dans une session tête-à-tête.
+	vi.mocked(api.getHand).mockImplementation(async (id) => hands[id]);
+	render(Page, { props: { data: { session: three } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	await walk(input, 'ArrowUp', 3);
+	await walk(input, 'ArrowUp', 2);
+	await walk(input, 'ArrowUp', 1);
+	await click(screen.getByRole('button', { name: 'Retirer' }));
+	expect(input.value).toBe(MAIN_A.slice(0, -1));
 });
