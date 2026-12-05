@@ -128,6 +128,22 @@ describe('summaryText', () => {
 		).toBe('Payer ou passer · ≈ Approché (modèle tapis/passe)');
 	});
 
+	test('preflop tree moves: check, limp, raise size, three-way indifference', () => {
+		const tree = (best: string[], ev_loss_bb: number | null = 0) =>
+			summaryText(hand({ headline: { best, ev_loss_bb, quality: 'ApproxTree' } }));
+		expect(tree(['check'])).toBe('Check · EV perdue 0,00 bb · ≈ Approché (arbre préflop)');
+		expect(tree(['limp'], 0.5)).toBe('Limp · EV perdue 0,50 bb · ≈ Approché (arbre préflop)');
+		expect(tree(['raise:3.5'])).toBe(
+			'Relance à 3,5 bb · EV perdue 0,00 bb · ≈ Approché (arbre préflop)'
+		);
+		expect(tree(['raise:16.1', 'jam'])).toBe(
+			'Relance à 16,1 bb ou tapis · EV perdue 0,00 bb · ≈ Approché (arbre préflop)'
+		);
+		expect(tree(['call', 'raise:2', 'fold'])).toBe(
+			'Payer, relance à 2 bb ou passer · EV perdue 0,00 bb · ≈ Approché (arbre préflop)'
+		);
+	});
+
 	test('no reference, draft, no decision', () => {
 		expect(
 			summaryText(hand({ headline: { best: [], ev_loss_bb: null, quality: 'NoReference' } }))

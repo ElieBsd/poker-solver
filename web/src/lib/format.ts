@@ -20,12 +20,17 @@ export function fmtChips(n: number): string {
 	return n < 0 ? MINUS + s : s;
 }
 
-/** 2.25 → « 2,25 bb » ; zéros décimaux finaux retirés (« 32 bb », « 20,8 bb »). */
-export function fmtBb(x: number, digits = 2): string {
+/** 3.5 → « 3,5 », 16.1 → « 16,1 », 2 → « 2 » : `digits` décimales au plus, zéros finaux retirés. */
+export function fmtDecimal(x: number, digits = 2): string {
 	let s = fixed(Math.abs(x), digits);
 	if (s.includes(',')) s = s.replace(/0+$/, '').replace(/,$/, '');
 	const rounded = s !== '0';
-	return `${x < 0 && rounded ? MINUS : ''}${s} bb`;
+	return `${x < 0 && rounded ? MINUS : ''}${s}`;
+}
+
+/** 2.25 → « 2,25 bb » ; zéros décimaux finaux retirés (« 32 bb », « 20,8 bb »). */
+export function fmtBb(x: number, digits = 2): string {
+	return `${fmtDecimal(x, digits)} bb`;
 }
 
 /** Toujours `digits` décimales : 9 → « 9,0 bb » (tapis effectif de l'écran de résultat). */

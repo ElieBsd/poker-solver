@@ -1,6 +1,7 @@
 import type { HandInput } from '#lib/types/HandInput.ts';
 import type { HandView } from '#lib/types/HandView.ts';
 import type { NewSession } from '#lib/types/NewSession.ts';
+import type { PreflopNodeView } from '#lib/types/PreflopNodeView.ts';
 import type { PushFoldSolution } from '#lib/types/PushFoldSolution.ts';
 import type { SessionListItem } from '#lib/types/SessionListItem.ts';
 import type { SessionPatch } from '#lib/types/SessionPatch.ts';
@@ -58,3 +59,9 @@ export const updateHand = (id: number, body: HandInput) =>
 export const deleteHand = (id: number) => request<void>('DELETE', `/api/hands/${id}`);
 export const getPushFold = (stackBb: number, sbPost: number) =>
 	request<PushFoldSolution>('GET', `/api/pushfold?stack_bb=${stackBb}&sb_post=${sbPost}`);
+/** Nœud de la bibliothèque préflop (`tree_path` d'une décision) ; 404 s'il n'y est pas. */
+export const getPreflopNode = (stackBb: number, sbPost: number, path: string) =>
+	request<PreflopNodeView>(
+		'GET',
+		`/api/preflop/node?stack_bb=${stackBb}&sb_post=${sbPost}&path=${encodeURIComponent(path)}`
+	);

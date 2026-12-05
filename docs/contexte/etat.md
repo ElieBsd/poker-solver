@@ -40,7 +40,7 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 12 | Binaire worker | À faire |
 | 13 | postflop-solver, étage 4 (b), selftest, bancs R1 à R4 | À faire |
 | 14 | Différentiel contre pokerkit | À faire |
-| 15 | Front : écran de résultat généralisé | À faire |
+| 15 | Front : écran de résultat généralisé | Faite, revue en attente |
 | 16 | Front : page État et bouts en bout | À faire |
 | 17 | Déploiement, procédure du Mac, clôture | À faire |
 
@@ -197,6 +197,17 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - `cargo test --workspace` (debug) : vert, moteur 210 passés, 27 ignorés ; serveur 18 (unitaires) + 10 + 1 + 18 + 18 + 6 + 5 + 4 + 8. `cargo test -p server --release` : vert. `cargo test -p engine --release analysis` : 42 passés ; `never_panics` à 20 000 cas en release : vert. Clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features`, `npm run check` (0 erreur) : verts. Serveur de développement : démarre (« profondeurs chargées : [] »), `GET /api/preflop/node` 404 JSON, `POST /api/reanalyze` 202.
 
 Reste : la tâche 15 lit `GET /api/preflop/node` (`tree_path` et `stack_bb` de la décision) ; la tâche 16 branche « Ré-analyser toutes les mains » sur `POST /api/reanalyze` ; la tâche 17 mesure la mémoire du conteneur.
+
+## Tâche 15 (1.2) : faite, revue en attente
+
+Fait (front seulement, aucun type sérialisé changé) : écran de résultat généralisé aux arbres préflop (spec § 11.1). `labels.ts` : `actionLabel` (« Relance à 3,5 bb »), `actionShort` (« Relance 3,5 », en-têtes et détail de grille, comme la maquette), `moveLabel` (« RELANCER À 3,5 BB », « CHECK », « LIMP »…), `joinOr` (« A, B ou C »), `bestLabel` (résumé de liste). `result.ts` : coup recommandé et indifférences dans l'ordre du nœud, verdict avec la note de coup rapproché, infobulle « Approché (arbre préflop) » (phrase de base + stabilité, puis `details`), `contextLine` (« SB : limp », « SB : relance à 2,5 bb »), grille commune (`pushFoldGrid`, `treeGrid`, `actionColor`, `cellBackground`, `cellDetail`, `rangeShares`). `api.ts` : `getPreflopNode`. `+page.ts` : un nœud par décision `ApproxTree` (`tree_path`), tapis/passe seulement pour une décision `Exact`/`ApproxModel`. `EvTable` : une colonne par action, « Toute ta range » en parts par action ; `RangeGrid` : cases partagées, `G` = range adverse au nœud (une teinte) ; couleurs dans `app.css`. Choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- Rouge d'abord : `npx vitest run src/lib/result.test.ts` 15 échecs sur 26 (fonctions absentes) ; `describe.test.ts` 1 échec (« raise:3.5 · EV perdue… ») ; page de résultat 5 échecs sur 13 ; `api.test.ts` 1 échec (`getPreflopNode is not a function`).
+- Vert : `npm test` 103 passés (9 fichiers), sortie sans avertissement ; `npm run check` : 0 erreur, 0 avertissement. Tests : `raise:3.5` → « RELANCER À 3,5 BB », `raise:16.1`, indifférences à deux et trois actions, couleurs (passer, check/limp/payer, relance, plus grande relance, tapis), case partagée (`linear-gradient` au prorata dans l'ordre des actions), range adverse d'une teinte, parts de range pondérées par combos et poids d'atteinte, ligne de contexte (limp, relance, tapis, deuxième décision), page `BbVsLimp` à trois actions (contexte, en-têtes « Check / Relance 3,5 / Tapis », grille, `G`), infobulle avec deux `details`, chargement par `getPreflopNode(9, 0.5, 'limp')` sans `getPushFold`, nœud absent (404) → page lisible sans grille ni bascule `G`, chemin encodé dans l'URL.
+- Pas de Playwright (tâche 16). `scripts/build-wasm.sh` : wasm-opt refusé par le proxy (piège connu), module non optimisé suffisant.
+
+Reste : bouts en bout avec une bibliothèque téléversée (tâche 16).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

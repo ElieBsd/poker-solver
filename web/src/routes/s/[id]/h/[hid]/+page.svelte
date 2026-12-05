@@ -8,12 +8,15 @@
 	import { fmtBbFixed, fmtChips } from '#lib/format.ts';
 	import { QUALITY_LABEL } from '#lib/labels.ts';
 	import {
-		gridCells,
+		actionColor,
+		contextLine,
 		heroCellIndex,
-		rangeShare,
+		pushFoldGrid,
+		rangeShares,
 		recommendedLabel,
-		sideAction,
-		verdictText
+		treeGrid,
+		verdictText,
+		type Grid
 	} from '#lib/result.ts';
 
 	let { data } = $props();
@@ -38,17 +41,27 @@
 	const analysed = $derived(
 		decision !== null && decision.node !== null && decision.actions.length > 0
 	);
-	const node = $derived(analysed ? decision!.node : null);
-	const sol = $derived(data.solution);
-	const cells = $derived(node && sol ? gridCells(sol, node, side) : []);
-	const action = $derived(node ? sideAction(node, side) : 'jam');
-	const heroShare = $derived(node && sol ? rangeShare(sol, node, 'hero') : null);
-	const gridTitle = $derived(
-		`Grille 13×13 : ${side === 'hero' ? 'ta range' : 'range adverse'} ${action === 'jam' ? 'de tapis' : 'pour payer'}`
-	);
+	/**
+	 * Grille de la décision affichée : nœud de l'arbre préflop (`ApproxTree`), solution
+	 * tapis/passe (`Exact`, `ApproxModel`) ; null si rien n'a pu être chargé.
+	 */
+	function gridFor(s: 'hero' | 'villain'): Grid | null {
+		if (!analysed || !decision || decision.node === null) return null;
+		if (decision.quality === 'ApproxTree') {
+			const view = data.nodes[index] ?? null;
+			return view ? treeGrid(view, s) : null;
+		}
+		return data.solution ? pushFoldGrid(data.solution, decision.node, s) : null;
+	}
+	const heroGrid = $derived(gridFor('hero'));
+	const grid = $derived(side === 'hero' ? heroGrid : gridFor('villain'));
+	const shares = $derived(heroGrid ? rangeShares(heroGrid) : null);
 	const recommendedColor = $derived(
 		decision && decision.best.length === 1
-			? { jam: 'raise', call: 'call', fold: 'fold' }[decision.best[0]] ?? ''
+			? actionColor(
+					decision.best[0],
+					decision.actions.map((a) => a.action)
+				)
 			: ''
 	);
 	const review = $derived(record ? reviewLines(record) : []);
@@ -58,8 +71,9 @@
 			: `Main ${hand.seq}/${total}`
 	);
 	const keys = $derived(
-		`←/→ décision · ↑/↓ main · Échap saisie${node ? ' · G ma range / range adverse' : ''}`
+		`←/→ décision · ↑/↓ main · Échap saisie${heroGrid ? ` · G ${heroGrid.toggle}` : ''}`
 	);
+	// Entête de la décision, puis la ligne de contexte (actions précédentes du préflop).
 	const heroLine = $derived.by(() => {
 		if (!record) return '';
 		const parts = [
@@ -67,6 +81,8 @@
 			record.hero_cards.map(cardText).join(' ')
 		];
 		if (decision?.stack_bb != null) parts.push(`tapis effectif ${fmtBbFixed(decision.stack_bb)}`);
+		const context = decision ? contextLine(record, decision) : '';
+		if (context) parts.push(context);
 		return parts.join(' · ');
 	});
 
@@ -95,7 +111,7 @@
 				break;
 			case 'g':
 			case 'G':
-				if (node) toggleSide();
+				if (heroGrid) toggleSide();
 				break;
 		}
 	}
@@ -146,14 +162,12 @@
 			<Badge {decision} />
 		</div>
 		<p class="verdict" data-testid="verdict">{verdictText(decision)}</p>
-		<EvTable {decision} share={heroShare} />
-		{#if sol && node}
+		<EvTable {decision} {shares} />
+		{#if grid}
 			{#key hand.id}
 				<RangeGrid
-					{cells}
-					{action}
+					{grid}
 					heroIndex={side === 'hero' ? heroCellIndex(decision.hero_class) : -1}
-					title={gridTitle}
 					ontoggle={toggleSide}
 				/>
 			{/key}
@@ -227,6 +241,12 @@
 	}
 	.recommended.raise {
 		color: var(--raise);
+	}
+	.recommended.raise-big {
+		color: var(--raise-big);
+	}
+	.recommended.jam {
+		color: var(--jam);
 	}
 	.recommended.call {
 		color: var(--call);

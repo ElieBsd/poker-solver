@@ -8,7 +8,14 @@
 	--accent: #4a7fd4;
 	--fold: #4a7fd4;
 	--call: #3fa66a;
-	--raise: #d9534f;
+	/* Actions (spec 1.2 § 11.1) : passer bleu, check/limp/payer vert, relances orange (la plus
+	   grande plus foncée), tapis rouge ; range adverse d'une seule teinte. */
+	--raise: #ef8a3c;
+	--raise-big: #b85a14;
+	--jam: #d9534f;
+	--reach: #9b7fd8;
+	--empty: #2a2f38;
+	--error: #d9534f;
 	--warn: #e39a2d;
 	--mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 	--sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -69,5 +76,5 @@ button:disabled {
 }
 
 .error {
-	color: var(--raise);
+	color: var(--error);
 }
