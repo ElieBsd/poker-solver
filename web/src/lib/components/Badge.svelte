@@ -1,5 +1,5 @@
-<!-- Badge de qualité (spec § 7.2) ; l'infobulle porte l'exploitabilité et, pour « Approché »,
-     la mise en garde de la spec § 10.3. -->
+<!-- Badge de qualité (spec 1.2 § 9.6) ; l'infobulle porte l'exploitabilité (tapis/passe) et la
+     mise en garde du modèle, ou, pour l'arbre préflop, la stabilité puis les `details`. -->
 <script lang="ts">
 	import { badge } from '#lib/result.ts';
 	import type { DecisionAnalysis } from '#lib/types/DecisionAnalysis.ts';

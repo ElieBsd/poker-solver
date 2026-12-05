@@ -253,7 +253,7 @@
 		pointer-events: none;
 	}
 	.backdrop .error {
-		text-decoration: underline wavy var(--raise);
+		text-decoration: underline wavy var(--error);
 		text-decoration-skip-ink: none;
 	}
 	.backdrop .warning {

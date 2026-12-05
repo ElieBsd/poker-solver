@@ -3,6 +3,7 @@ import {
 	fmtBb,
 	fmtBbFixed,
 	fmtChips,
+	fmtDecimal,
 	fmtEv,
 	fmtEvLoss,
 	fmtPct,
@@ -24,6 +25,14 @@ describe('format', () => {
 		expect(fmtBb(32)).toBe('32 bb');
 		expect(fmtBb(20.75, 1)).toBe('20,8 bb');
 		expect(fmtBb(1234.5)).toBe(`1${NNBSP}234,5 bb`);
+	});
+	test('decimal (tailles de relance)', () => {
+		expect(fmtDecimal(3.5)).toBe('3,5');
+		expect(fmtDecimal(16.1)).toBe('16,1');
+		expect(fmtDecimal(2)).toBe('2');
+		expect(fmtDecimal(8.75)).toBe('8,75');
+		expect(fmtDecimal(-0.5)).toBe(`${MINUS}0,5`);
+		expect(fmtDecimal(-0.001)).toBe('0');
 	});
 	test('ev', () => {
 		expect(fmtEv(0.5576)).toBe('+0,56 bb');

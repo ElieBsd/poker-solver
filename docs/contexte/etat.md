@@ -40,7 +40,7 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 12 | Binaire worker | Faite, revue en attente |
 | 13 | postflop-solver, étage 4 (b), selftest, bancs R1 à R4 | À faire |
 | 14 | Différentiel contre pokerkit | À faire |
-| 15 | Front : écran de résultat généralisé | À faire |
+| 15 | Front : écran de résultat généralisé | Faite, revue en attente |
 | 16 | Front : page État et bouts en bout | À faire |
 | 17 | Déploiement, procédure du Mac, clôture | À faire |
 
@@ -210,6 +210,17 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 Correctifs de la revue (tour 1, 2026-12-05, session cloud, 4 vCPU x86_64) : point de contrôle effacé après un 409 au `complete` ; téléversement et `complete` réessayés sans limite (attente doublée de 5 s à 5 min) tant que le serveur ne répond pas ou répond 5xx, arrêt sur 4xx ou Ctrl+C (solution laissée pour `push-mirror`) ; délais de 15 s par requête (120 s pour la revendication) ; pause portant à 2 s un tour de revendication rendu 204 tout de suite ; jeton par `WORKER_TOKEN`. Tests ajoutés : `complete_conflict_removes_checkpoint` (un second ouvrier téléverse la même profondeur pendant le calcul, sans heartbeat : 409 au `complete`, dossier effacé), `outage_at_the_end_delivers_once` (8 réponses 503 au téléversement puis 8 au `complete`, plus longues que le bail de 2 s : un seul calcul, une ligne `solutions`, une tentative), `ctrl_c_during_outage_keeps_solution` (SIGINT pendant la panne : sortie 0, copie locale, job `queued`, puis `push-mirror` livre la solution et règle le job). Rouge d'abord : avec l'ancien `run.rs`, les deux premiers échouent (2 sur 2). `cargo test -p worker --release` : 6 + 12 passés en 8,5 s ; debug : 6 + 12 ; 10 répétitions en release sans échec ; clippy (avec et sans `server/ts`) et `fmt --check` verts.
 
 Reste : la tâche 13 ajoute `worker bench r1..r4` et l'étage 4 (b) au rapport `selftest` (`run::selftest_report`) ; la tâche 17 écrit la procédure du Mac (`caffeinate -i worker run …`, `abstraction build`, `push-mirror`).
+
+## Tâche 15 (1.2) : faite, revue approuvée
+
+Fait (front seulement, aucun type sérialisé changé) : écran de résultat généralisé aux arbres préflop (spec § 11.1). `labels.ts` : `actionLabel` (« Relance à 3,5 bb »), `actionShort` (« Relance 3,5 », en-têtes et détail de grille, comme la maquette), `moveLabel` (« RELANCER À 3,5 BB », « CHECK », « LIMP »…), `joinOr` (« A, B ou C »), `bestLabel` (résumé de liste). `result.ts` : coup recommandé et indifférences dans l'ordre du nœud, verdict avec la note de coup rapproché, infobulle « Approché (arbre préflop) » (phrase de base + stabilité, puis `details`), `contextLine` (« SB : limp », « SB : relance à 2,5 bb »), grille commune (`pushFoldGrid`, `treeGrid`, `actionColor`, `cellBackground`, `cellDetail`, `rangeShares`). `api.ts` : `getPreflopNode`. `+page.ts` : un nœud par décision `ApproxTree` (`tree_path`), tapis/passe seulement pour une décision `Exact`/`ApproxModel`. `EvTable` : une colonne par action, « Toute ta range » en parts par action ; `RangeGrid` : cases partagées, `G` = range adverse au nœud (une teinte) ; couleurs dans `app.css`. Choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- Rouge d'abord : `npx vitest run src/lib/result.test.ts` 15 échecs sur 26 (fonctions absentes) ; `describe.test.ts` 1 échec (« raise:3.5 · EV perdue… ») ; page de résultat 5 échecs sur 13 ; `api.test.ts` 1 échec (`getPreflopNode is not a function`).
+- Vert : `npm test` 103 passés (9 fichiers), sortie sans avertissement ; `npm run check` : 0 erreur, 0 avertissement. Tests : `raise:3.5` → « RELANCER À 3,5 BB », `raise:16.1`, indifférences à deux et trois actions, couleurs (passer, check/limp/payer, relance, plus grande relance, tapis), case partagée (`linear-gradient` au prorata dans l'ordre des actions), range adverse d'une teinte, parts de range pondérées par combos et poids d'atteinte, ligne de contexte (limp, relance, tapis, deuxième décision), page `BbVsLimp` à trois actions (contexte, en-têtes « Check / Relance 3,5 / Tapis », grille, `G`), infobulle avec deux `details`, chargement par `getPreflopNode(9, 0.5, 'limp')` sans `getPushFold`, nœud absent (404) → page lisible sans grille ni bascule `G`, chemin encodé dans l'URL.
+- Pas de Playwright (tâche 16). `scripts/build-wasm.sh` : wasm-opt refusé par le proxy (piège connu), module non optimisé suffisant.
+
+Reste : bouts en bout avec une bibliothèque téléversée (tâche 16).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

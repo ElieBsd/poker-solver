@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { ApiFailure, createSession, deleteHand, listSessions } from './api';
+import { ApiFailure, createSession, deleteHand, getPreflopNode, listSessions } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -35,4 +35,13 @@ test('hors 2xx : ApiFailure avec statut et corps', async () => {
 	const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
 	expect(url).toBe('/api/sessions');
 	expect(init.method).toBe('POST');
+});
+
+test('nœud préflop : chemin encodé, 404 en ApiFailure', async () => {
+	const f = stub(404, '{"error":"Nœud absent de la bibliothèque."}');
+	const err = await getPreflopNode(31.5, 0.5, 'limp/raise:3.5').catch((e) => e);
+	expect(err).toBeInstanceOf(ApiFailure);
+	expect(err.message).toBe('Nœud absent de la bibliothèque.');
+	const [url] = f.mock.calls[0] as unknown as [string];
+	expect(url).toBe('/api/preflop/node?stack_bb=31.5&sb_post=0.5&path=limp%2Fraise%3A3.5');
 });

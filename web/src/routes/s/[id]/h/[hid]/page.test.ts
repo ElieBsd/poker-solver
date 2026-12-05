@@ -6,6 +6,7 @@ import { parseLine } from '#lib/engine.ts';
 import { ctxA, ctxB, loadEngine } from '#lib/test-utils.ts';
 import type { DecisionAnalysis } from '#lib/types/DecisionAnalysis.ts';
 import type { HandView } from '#lib/types/HandView.ts';
+import type { PreflopNodeView } from '#lib/types/PreflopNodeView.ts';
 import type { PushFoldSolution } from '#lib/types/PushFoldSolution.ts';
 import type { SessionView } from '#lib/types/SessionView.ts';
 import Page from './+page.svelte';
@@ -16,11 +17,14 @@ vi.mock('#lib/api.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/api.ts')>()),
 	getHand: vi.fn(),
 	getSession: vi.fn(),
-	getPushFold: vi.fn()
+	getPushFold: vi.fn(),
+	getPreflopNode: vi.fn()
 }));
 
 beforeAll(loadEngine);
 beforeEach(() => vi.clearAllMocks());
+
+const NNBSP = '\u202f';
 
 const session = (hands: number): SessionView => ({
 	id: 1,
@@ -105,7 +109,7 @@ function handB(over: Partial<HandView> = {}): HandView {
 const key = (key: string) => fireEvent.keyDown(window, { key, code: key });
 
 test('main B : coup recommandé, EV, verdict, badge, grille', async () => {
-	render(Page, { props: { data: { hand: handB(), session: session(2), solution: solution() } } });
+	render(Page, { props: { data: { hand: handB(), session: session(2), solution: solution(), nodes: [] } } });
 	expect(screen.getByText(/Main 2\/2 · décision 1\/1 · Préflop/)).toBeTruthy();
 	expect(screen.getByText('Héros (SB) · K♠ 9♠ · tapis effectif 9,0 bb')).toBeTruthy();
 	expect(screen.getByTestId('recommended').textContent).toBe('TAPIS');
@@ -125,7 +129,7 @@ test('main B : coup recommandé, EV, verdict, badge, grille', async () => {
 });
 
 test('G bascule sur la range adverse, survol → détail de la case', async () => {
-	render(Page, { props: { data: { hand: handB(), session: session(2), solution: solution() } } });
+	render(Page, { props: { data: { hand: handB(), session: session(2), solution: solution(), nodes: [] } } });
 	await key('g');
 	expect(screen.getByText('Grille 13×13 : range adverse pour payer')).toBeTruthy();
 	expect(screen.getByTestId('cell-18').classList.contains('hero')).toBe(false);
@@ -138,7 +142,7 @@ test('G bascule sur la range adverse, survol → détail de la case', async () =
 });
 
 test('Échap revient à la saisie ; ↑ ouvre la main précédente, ↓ rien en dernière main', async () => {
-	render(Page, { props: { data: { hand: handB(), session: session(2), solution: solution() } } });
+	render(Page, { props: { data: { hand: handB(), session: session(2), solution: solution(), nodes: [] } } });
 	await key('ArrowDown');
 	expect(goto).not.toHaveBeenCalled();
 	await key('ArrowUp');
@@ -171,7 +175,7 @@ test('main A : la raison à la place du coup, relecture complète, pas de grille
 		record,
 		decisions: [none(0, 'Preflop', 'raise'), none(1, 'Flop', 'bet'), none(2, 'Turn', 'check')]
 	});
-	render(Page, { props: { data: { hand, session: session(2), solution: null } } });
+	render(Page, { props: { data: { hand, session: session(2), solution: null, nodes: [] } } });
 	expect(screen.getByTestId('reason').textContent).toBe(three);
 	expect(screen.getByTestId('badge').textContent).toBe('Pas de référence');
 	expect(screen.queryByTestId('recommended')).toBeNull();
@@ -189,7 +193,7 @@ test('main A : la raison à la place du coup, relecture complète, pas de grille
 
 test('main sans décision du héros, brouillon', () => {
 	const { unmount } = render(Page, {
-		props: { data: { hand: handB({ decisions: [] }), session: session(2), solution: null } }
+		props: { data: { hand: handB({ decisions: [] }), session: session(2), solution: null, nodes: [] } }
 	});
 	expect(screen.getByText(/aucune décision du héros/)).toBeTruthy();
 	unmount();
@@ -198,7 +202,8 @@ test('main sans décision du héros, brouillon', () => {
 			data: {
 				hand: handB({ decisions: [], is_draft: true, record: null }),
 				session: session(2),
-				solution: null
+				solution: null,
+				nodes: []
 			}
 		}
 	});
@@ -218,7 +223,12 @@ const beyond: DecisionAnalysis = {
 	exploitability_bb: null
 };
 
-type Loaded = { hand: HandView; session: SessionView; solution: PushFoldSolution | null };
+type Loaded = {
+	hand: HandView;
+	session: SessionView;
+	solution: PushFoldSolution | null;
+	nodes: (PreflopNodeView | null)[];
+};
 
 async function runLoad(hand: HandView): Promise<Loaded> {
 	vi.mocked(api.getHand).mockResolvedValue(hand);
@@ -256,4 +266,136 @@ test('solution refusée par le serveur : la page reste lisible, sans grille', as
 	expect(screen.getByTestId('ev-table').textContent).toContain('+0,56 bb');
 	expect(screen.getByTestId('ev-table').textContent).not.toContain('Toute ta range');
 	expect(screen.queryByTestId('cell-0')).toBeNull();
+});
+
+// Arbre préflop : le héros (BB, AJo) face au limp de Marc, à 9 bb (valeurs fictives).
+const vsLimp: DecisionAnalysis = {
+	...decisionB,
+	played: 'check',
+	node: 'BbVsLimp',
+	seat: 0,
+	hero_class: 'AJo',
+	actions: [
+		{ action: 'check', ev_bb: 1.1, gto_freq: 0 },
+		{ action: 'raise:3.5', ev_bb: 1.52, gto_freq: 1 },
+		{ action: 'jam', ev_bb: 1.31, gto_freq: 0 }
+	],
+	best: ['raise:3.5'],
+	ev_loss_bb: 0.42,
+	quality: 'ApproxTree',
+	exploitability_bb: null,
+	details: [
+		'Tapis effectif entre deux profondeurs calculées (8 et 10 bb) : EV interpolées.',
+		'Petite blinde de 0,25 bb : arbre calculé avec 0,5 bb.'
+	],
+	stability_bb: 0.05,
+	tree_path: 'limp'
+};
+
+// Nœud correspondant : la BB relance AJo (case 39), checke le reste ; la SB a limpé avec 40 %
+// de AA et toutes ses autres mains.
+function vsLimpNode(): PreflopNodeView {
+	const rows = (f: (i: number) => number[]) => Array.from({ length: 169 }, (_, i) => f(i));
+	const reachSb = Array<number>(169).fill(1);
+	reachSb[0] = 0.4;
+	return {
+		kind: 'BbVsLimp',
+		actor: 'Bb',
+		actions: ['check', 'raise:3.5', 'jam'],
+		freq: rows((i) => (i === 39 ? [0, 1, 0] : [1, 0, 0])),
+		ev: rows(() => [1.1, 1.52, 1.31]),
+		reach_sb: reachSb,
+		reach_bb: Array<number>(169).fill(1),
+		depths: [8, 10],
+		interpolated: true,
+		stability_bb: 0.05
+	};
+}
+
+function handTree(over: Partial<HandView> = {}): HandView {
+	return handB({
+		notation: 'g asjd c x',
+		canonical: 'g AsJd c x',
+		record: parseLine(ctxB, 'g asjd c x').record,
+		decisions: [vsLimp],
+		...over
+	});
+}
+
+test('arbre préflop : trois actions, contexte, EV par action, grille partagée', () => {
+	render(Page, {
+		props: { data: { hand: handTree(), session: session(2), solution: null, nodes: [vsLimpNode()] } }
+	});
+	expect(screen.getByText('Héros (BB) · A♠ J♦ · tapis effectif 9,0 bb · SB : limp')).toBeTruthy();
+	expect(screen.getByTestId('recommended').textContent).toBe('RELANCER À 3,5 BB');
+	expect(screen.getByTestId('verdict').textContent).toBe('Ton coup : check · EV perdue 0,42 bb');
+	const heads = [...screen.getByTestId('ev-table').querySelectorAll('thead th')].map(
+		(th) => th.textContent
+	);
+	expect(heads).toEqual(['', 'Check', 'Relance 3,5', 'Tapis']);
+	const ev = screen.getByTestId('ev-table').textContent!;
+	expect(ev).toContain('+1,10 bb');
+	expect(ev).toContain('+1,52 bb');
+	expect(ev).toContain('+1,31 bb');
+	expect(ev).toContain('Ta main (AJo)');
+	// Toute ta range : AJo (12 combos) relance, le reste check.
+	expect(ev).toContain(`99${NNBSP}%`);
+	expect(ev).toContain(`1${NNBSP}% · 0${NNBSP}%`);
+	expect(screen.getByText('Grille 13×13 : ta stratégie')).toBeTruthy();
+	expect(screen.getByTestId('cell-39').classList.contains('hero')).toBe(true);
+	// `getByText` ramène U+202F à une espace ordinaire (normalisation des blancs).
+	expect(screen.getByText('AJo · relance 3,5 100 %')).toBeTruthy();
+	expect(screen.getByText('EV relance 3,5 +1,52 bb')).toBeTruthy();
+	expect(screen.getByText(/G ma stratégie \/ range adverse/)).toBeTruthy();
+});
+
+test('arbre préflop : G montre la range adverse au nœud', async () => {
+	render(Page, {
+		props: { data: { hand: handTree(), session: session(2), solution: null, nodes: [vsLimpNode()] } }
+	});
+	await key('g');
+	expect(screen.getByText('Grille 13×13 : range adverse')).toBeTruthy();
+	expect(screen.getByTestId('cell-39').classList.contains('hero')).toBe(false);
+	await fireEvent.mouseEnter(screen.getByTestId('cell-0'));
+	expect(screen.getByText('AA · range adverse 40 %')).toBeTruthy();
+	await key('g');
+	expect(screen.getByText('Grille 13×13 : ta stratégie')).toBeTruthy();
+});
+
+test('arbre préflop : infobulle avec la stabilité et les deux détails', () => {
+	render(Page, {
+		props: { data: { hand: handTree(), session: session(2), solution: null, nodes: [vsLimpNode()] } }
+	});
+	const badge = screen.getByTestId('badge');
+	expect(badge.textContent).toBe('≈ Approché (arbre préflop)');
+	expect(badge.getAttribute('title')).toBe(
+		[
+			'Arbre préflop complet, postflop simplifié par groupes de mains : résultat approché. Stabilité de la solution : 0,05 bb.',
+			...vsLimp.details
+		].join('\n')
+	);
+});
+
+test('chargement : arbre préflop par getPreflopNode (chemin du nœud), jamais tapis/passe', async () => {
+	vi.mocked(api.getPreflopNode).mockResolvedValue(vsLimpNode());
+	const data = await runLoad(handTree());
+	expect(api.getPreflopNode).toHaveBeenCalledExactlyOnceWith(9, 0.5, 'limp');
+	expect(api.getPushFold).not.toHaveBeenCalled();
+	expect(data.solution).toBeNull();
+	expect(data.nodes).toHaveLength(1);
+	expect(data.nodes[0]!.kind).toBe('BbVsLimp');
+});
+
+test('nœud absent de la bibliothèque : la page reste lisible, sans grille', async () => {
+	vi.mocked(api.getPreflopNode).mockRejectedValue(
+		new api.ApiFailure(404, { error: 'Nœud absent de la bibliothèque.' })
+	);
+	const data = await runLoad(handTree());
+	expect(data.nodes).toEqual([null]);
+	render(Page, { props: { data } });
+	expect(screen.getByTestId('recommended').textContent).toBe('RELANCER À 3,5 BB');
+	expect(screen.getByTestId('ev-table').textContent).toContain('+1,52 bb');
+	expect(screen.getByTestId('ev-table').textContent).not.toContain('Toute ta range');
+	expect(screen.queryByTestId('cell-0')).toBeNull();
+	expect(screen.queryByText(/G ma/)).toBeNull();
 });
