@@ -29,8 +29,8 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 1 | Évaluateur 7 cartes, équités, socle du jalon | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 2 | Indexeur d'isomorphisme | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 3 | Abstraction en buckets | Faite, relecture indépendante : approuvée, remarques mineures seulement |
-| 4 | Noyau CFR et jeux jouets | Faite, revue en attente |
-| 5 | MCCFR, parallélisme, points de contrôle | À faire |
+| 4 | Noyau CFR et jeux jouets | Faite, relecture indépendante : approuvée (meilleure réponse vérifiée par force brute sur Kuhn 2/3 ; NashConv uniforme Kuhn 0,916667 et Leduc 4,747222 = OpenSpiel) |
+| 5 | MCCFR, parallélisme, points de contrôle | Faite, revue en attente |
 | 6 | Arbre préflop HU et postflop abstrait | À faire |
 | 7 | Jeu préflop abstrait, solveur, évaluation, stabilité | À faire |
 | 8 | Format des solutions et bibliothèque | À faire |
@@ -85,7 +85,7 @@ Relecture indépendante : approuvée, remarques mineures seulement ; traitées �
 
 Reste : construction réelle et `id` à inscrire dans `data/abstraction.json` (Mac, tâches 12 et 17).
 
-## Tâche 4 (1.2) : faite, revue en attente
+## Tâche 4 (1.2) : faite, relue
 
 Fait : `engine::cfr` (trait `Game` par sièges, `InfosetLayout`, `Strategy`, `solve_full` en parcours complet pour `Variant::Vanilla`, `CfrPlus` et `Dcfr`, `Variant::DCFR_DEFAULT` = α 1,5, β 0, γ 2 ; `expected_values`, `best_response_value`, `exploitability`, `deviation_gains` ; `Rng` xoshiro256** sérialisable) et `engine::games` (`Kuhn::new(2)`, `Kuhn::new(3)`, `Leduc`, `RiverToy { bet }`). Principe dans `architecture.md`, choix dans `decisions.md`.
 
@@ -98,7 +98,24 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
   - `rng_is_reproducible` (même suite pour deux `Rng::seeded(7)`, même suite après sérialisation JSON de l'état), `matches_reference_outputs` (11520, 0, 1509978240, 1215971899390074240 depuis l'état 1, 2, 3, 4, comme l'implémentation de référence), `analytic_best_responses` (meilleures réponses et exploitabilité de la river à b = 1 calculées à la main : 0,5 / 0 / 0,25, et 0 à l'équilibre exact), règles et nombre d'ensembles d'information de Kuhn (12 et 48) et Leduc (288).
 - `cargo test --workspace` (debug) : vert, moteur 136 passés, 20 ignorés (dont `kuhn3_cfr` et `leduc_dcfr`, « release ») ; `--release` : vert, moteur 148 passés, 8 ignorés ; clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` propres.
 
-Reste : revue indépendante.
+Relecture indépendante : approuvée (meilleure réponse vérifiée par force brute sur Kuhn 2 et 3 ; NashConv de la stratégie uniforme : Kuhn 0,916667 et Leduc 4,747222, comme OpenSpiel). Remarques traitées à la tâche 5 : test de régression des meilleures réponses sur plusieurs niveaux d'enchères (exploitabilité uniforme Kuhn 2 = 11/24 à 1e-9, Leduc = 2,373611 à 1e-6 ; obtenu 2,373611111), `debug_assert!` des poids de `Rng::pick` (finis, positifs ou nuls) et de la longueur de plage dans `full::traverse`, `unreachable!()` pour l'ensemble d'information d'un nœud de hasard de la river analytique ; `InfosetLayout` refait en blocs (décision du contrôleur, `decisions.md`).
+
+## Tâche 5 (1.2) : faite, revue en attente
+
+Fait : `engine::cfr::mccfr` (`Mccfr`, `MccfrOptions` : MCCFR à échantillonnage externe, pondération linéaire en option, fils `std::thread::scope`, drapeau d'arrêt, `save_checkpoint`/`load_checkpoint`), `cfr::tables` (`AtomicTables` : regrets et sommes de stratégie `f32` en bits dans des `AtomicU32`, `average`, `memory_bytes`), `cfr::checkpoint` (format binaire, écriture `.tmp` puis renommage). `InfosetLayout` en blocs d'ensembles consécutifs de même nombre d'actions (`push`, `from_counts`, `blocks`, `range` par dichotomie, `ranges` sans recherche) : mémoire en O(blocs) ; Kuhn, Leduc, river, `solve_full` et meilleure réponse adaptés, valeurs de la tâche 4 inchangées (mêmes indices, mêmes décalages). Leduc : 189 blocs pour 288 ensembles (ordre de découverte conservé).
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- `cargo test -p engine --release mccfr` : 6 passés en 2,4 s. Graine 20261205, pondération linéaire, 10⁶ itérations (un parcours par siège et par itération) :
+  - `kuhn2_mccfr` (1 fil, 0,74 à 1,1 s) : u₁ = −0,0555576 (−1/18 = −0,0555556), exploitabilité 9,1e-4 (< 5e-3).
+  - `kuhn3_mccfr` (1 fil, 2,4 à 3,1 s) : u₂ = −0,020583 (−1/48 = −0,020833, tolérance 2e-3), u₁ = −0,028429, u₃ = 0,049012 ; gains de déviation 1,03e-3, 3,8e-4, 5,2e-4 (< 1e-2).
+  - `multithread_converges` (Kuhn 2, 4 fils, 0,52 s) : exploitabilité 4,8e-4 à 5,2e-4 (< 1e-2).
+  - `deterministic_single_thread` (Leduc, 5 000 itérations, deux fois la graine 7 : tables identiques au bit près ; graine 8 : différentes), `checkpoint_resume_is_bit_identical` (Leduc, 1 fil : 20 000 d'un coup = 10 000, point de contrôle, `load_checkpoint`, 10 000, au bit près ; pas de `.tmp` restant ; refus `InvalidData` si fils, graine, pondération ou jeu diffèrent, ou fichier tronqué), `stop_flag` (drapeau levé avant : 0 itération ; levé après 50 ms : `run` rend la main, et les tables sont au bit près celles d'un calcul neuf de `iteration()` itérations).
+- Balayage de graines (1 à 8, 10⁶ itérations, non versionné) : Kuhn 2, |u₁ + 1/18| ≤ 9e-6 et exploitabilité 4,5e-4 à 1,4e-3 ; Kuhn 3 linéaire, u₂ − (−1/48) entre −3e-5 et **+2,06e-3 (graine 2, hors tolérance)**, gains ≤ 3,8e-3 ; Kuhn 3 sans pondération, écart ≤ 1,6e-3, gains ≤ 2,8e-3. u₂ est en moyenne 8e-4 au-dessus de −1/48 (biais de la moyenne échantillonnée à 3 sièges, `pieges.md`) : la graine fixée du test passe avec 2,5e-4.
+- Débit sur Leduc (2·10⁵ itérations, linéaire) : 1 fil 0,66 s, 2 fils 0,40 s, 4 fils 0,26 s ; avec une simple lecture-écriture au lieu de la comparaison-échange : 0,50 s, 0,34 s, 0,25 s. Leduc, 10⁶ itérations, 1 fil : exploitabilité 0,014.
+- `cargo test -p engine -- cfr games` (debug) : 18 passés, 5 ignorés (« release ») ; `--release` : 23 passés en 7,0 s.
+- `cargo test --workspace` (debug) : vert, moteur 144 passés, 23 ignorés ; `--release` : vert, moteur 159 passés, 8 ignorés ; clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` propres.
+
+Reste : revue indépendante. Pour la tâche 7 : mesurer la précision des sommes `f32` à grand nombre de visites (`pieges.md`).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

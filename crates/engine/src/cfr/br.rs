@@ -163,7 +163,7 @@ pub fn deviation_gains<G: Game>(g: &G, s: &Strategy) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::RiverToy;
+    use crate::games::{Kuhn, Leduc, RiverToy};
 
     /// Stratégie de la river analytique : mise de l'imbattable, bluff, paiement.
     fn river(g: &RiverToy, nuts_bet: f64, bluff: f64, call: f64) -> Strategy {
@@ -201,5 +201,17 @@ mod tests {
         let s = river(&g, 1.0, 0.5, 0.5);
         assert!(exploitability(&g, &s).abs() < 1e-12);
         assert!((expected_values(&g, &s)[0] - 0.25).abs() < 1e-12);
+    }
+
+    #[test]
+    fn uniform_exploitability_regressions() {
+        // Meilleures réponses sur plusieurs niveaux d'enchères. Kuhn 2 : 11/24 (vérifié par force
+        // brute) ; Leduc : 2,373611 = NashConv 4,747222 / 2 d'OpenSpiel.
+        let g = Kuhn::new(2);
+        let e = exploitability(&g, &Strategy::uniform(g.layout()));
+        assert!((e - 11.0 / 24.0).abs() <= 1e-9, "Kuhn 2 : {e}");
+        let g = Leduc;
+        let e = exploitability(&g, &Strategy::uniform(g.layout()));
+        assert!((e - 2.373611).abs() <= 1e-6, "Leduc : {e}");
     }
 }

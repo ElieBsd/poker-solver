@@ -59,6 +59,10 @@ impl Rng {
 
     /// Indice tiré selon des poids positifs ou nuls (somme quelconque, non nulle).
     pub fn pick(&mut self, weights: &[f64]) -> usize {
+        debug_assert!(
+            weights.iter().all(|w| w.is_finite() && *w >= 0.0),
+            "poids négatif ou non fini : {weights:?}"
+        );
         let total: f64 = weights.iter().sum();
         assert!(total > 0.0, "poids tous nuls");
         let mut u = self.next_f64() * total;

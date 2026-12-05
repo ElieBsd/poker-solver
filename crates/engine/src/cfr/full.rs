@@ -82,8 +82,7 @@ pub fn solve_full<G: Game>(g: &G, v: Variant, iterations: u64) -> Strategy {
 /// Stratégie moyenne : sommes normalisées par ensemble, uniforme si la somme est nulle.
 fn average_strategy(layout: &InfosetLayout, sums: &[f64]) -> Strategy {
     let mut probs = vec![0.0; sums.len()];
-    for i in 0..layout.num_infosets() {
-        let r = layout.range(i);
+    for r in layout.ranges() {
         let total: f64 = sums[r.clone()].iter().sum();
         let k = r.len() as f64;
         for (p, &x) in probs[r.clone()].iter_mut().zip(&sums[r]) {
@@ -118,9 +117,7 @@ struct FullCfr<'g, G: Game> {
 
 impl<G: Game> FullCfr<'_, G> {
     fn refresh_current(&mut self) {
-        let layout = self.game.layout();
-        for i in 0..layout.num_infosets() {
-            let r = layout.range(i);
+        for r in self.game.layout().ranges() {
             regret_matching(&self.regrets[r.clone()], &mut self.current[r]);
         }
     }
@@ -158,6 +155,11 @@ impl<G: Game> FullCfr<'_, G> {
             }
             NodeType::Player(p) => {
                 let range = g.layout().range(g.infoset(s));
+                debug_assert_eq!(
+                    range.len(),
+                    g.num_actions(s),
+                    "disposition et jeu divergent"
+                );
                 let base = self.stack.len();
                 let mut v = [0.0; MAX_SEATS];
                 for a in 0..range.len() {

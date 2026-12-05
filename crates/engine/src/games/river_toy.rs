@@ -106,14 +106,15 @@ impl Game for RiverToy {
     fn infoset(&self, s: &RiverToyState) -> usize {
         match (s.line, s.nuts) {
             (0, Some(true)) => Self::NUTS,
-            (0, _) => Self::AIR,
-            _ => Self::FACING_BET,
+            (0, Some(false)) => Self::AIR,
+            (2, Some(_)) => Self::FACING_BET,
+            _ => unreachable!("ensemble d'information demandé hors d'un nœud de joueur"),
         }
     }
 
     fn layout(&self) -> &InfosetLayout {
         static LAYOUT: OnceLock<InfosetLayout> = OnceLock::new();
-        LAYOUT.get_or_init(|| InfosetLayout::new(vec![2; 3]))
+        LAYOUT.get_or_init(|| InfosetLayout::from_counts(&[2; 3]))
     }
 }
 

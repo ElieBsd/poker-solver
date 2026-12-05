@@ -46,7 +46,7 @@ impl InfosetIndex {
         }
         InfosetIndex {
             map,
-            layout: InfosetLayout::new(n_actions),
+            layout: InfosetLayout::from_counts(&n_actions),
         }
     }
 
