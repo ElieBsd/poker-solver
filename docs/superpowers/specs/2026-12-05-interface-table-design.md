@@ -313,6 +313,11 @@ L'utilisateur refait la recette chronométrée (`docs/mesures-saisie.md`) sur le
 
 Laissé au constructeur : découpage exact des composants, dessin SVG ou CSS des symboles, valeurs fines d'espacement, nom des fonctions (en anglais).
 
+### 9.1 Décisions prises sans l'utilisateur (relecture de constructeur, 2026-12-05)
+
+- **Tour qui vient de se fermer** (par exemple `basjd450cc` puis `kh7s` en cours, ou une ligne qui attend les cartes du flop) : les mises sont ramassées dans le pot central. Le pot affiché est la somme de toutes les contributions et aucune mise n'est posée devant les sièges. T1 l'affirme par un test explicite.
+- **Ordre** : T1 commence une fois la tâche 15 du jalon intégrée. T2 et T3 relisent la page `/s/{id}` et les types générés (`web/src/lib/types/`) juste avant de commencer, car les tâches 15 et 16 du jalon touchent ces fichiers.
+
 ## 10. Points ouverts pour l'utilisateur
 
 1. **Jeu à 4 couleurs** (♦ bleu, ♣ vert) par défaut, sans réglage. Préfères-tu le jeu classique à 2 couleurs, ou un réglage pour choisir ?
