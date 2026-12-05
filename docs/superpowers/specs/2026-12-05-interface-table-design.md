@@ -240,7 +240,7 @@ Champ texte court, texte indicatif « autre montant ». Il accepte toute `taille
 
 ## 6. Écran de résultat (`/s/{id}/h/{main}`)
 
-**Décision : oui, en version compacte, et dernière tâche du lot (sacrifiable).** En tête de l'article, sous la ligne d'entête « Main 7/12 · décision 2/2 · Préflop », une table compacte en lecture seule (hauteur 180 px, même composant avec `compact` et `readonly`) montre la **situation juste avant la décision affichée** : board connu à cette street, mises devant les joueurs, pot, cartes du héros, dos de carte pour les adversaires (même s'ils ont montré à l'abattage), le héros marqué « À parler ».
+**Décision (confirmée par l'utilisateur le 5 décembre 2026) : oui, en version compacte, dernière tâche du lot.** En tête de l'article, sous la ligne d'entête « Main 7/12 · décision 2/2 · Préflop », une table compacte en lecture seule (hauteur 180 px, même composant avec `compact` et `readonly`) montre la **situation juste avant la décision affichée** : board connu à cette street, mises devant les joueurs, pot, cartes du héros, dos de carte pour les adversaires (même s'ils ont montré à l'abattage), le héros marqué « À parler ».
 
 - Décision `k` (`decisions[k]`, l'index de `←`/`→`) = `k`-ième action du héros dans `record`, **actions implicites comprises** (ordre de `engine::analysis`) ; la table est coupée juste avant cette action.
 - Aucun texte de la spec 1.2 § 11.1 ne change ; aucun bouton, aucun sélecteur sur cet écran ; les touches existantes (`←`/`→`, `↑`/`↓`, `G`, `Échap`) restent les seules.
@@ -309,7 +309,7 @@ L'utilisateur refait la recette chronométrée (`docs/mesures-saisie.md`) sur le
 | T2 | Table et disposition | T1 | `PokerTable.svelte` (+ `PlayingCard.svelte`, jetons) ; page `/s/{id}` en deux colonnes, largeur 76 rem, panneau « Relecture » ; analyse faite une fois par la page et passée à `HandLine` (la ligne garde son comportement) ; tests de composant |
 | T3 | Zone de commande | T1, T2 | `CardPicker.svelte`, `ActionBar.svelte`, `CommandZone.svelte` (remplace la 1re ligne de `GuideBand`), « ⌫ Retirer », « Valider », position du héros, focus (§ 5.5) ; tests de composant et de page |
 | T4 | Bouts en bout, mesure, documentation | T3 | Tests du § 8.3, colonne « souris » de `docs/mesures-saisie.md`, `etat.md`, `decisions.md`, `architecture.md`, `pieges.md` |
-| T5 | Table compacte du résultat (facultative) | T2, tâche 15 du jalon | § 6 |
+| T5 | Table compacte du résultat | T2, tâche 15 du jalon | § 6 |
 
 Laissé au constructeur : découpage exact des composants, dessin SVG ou CSS des symboles, valeurs fines d'espacement, nom des fonctions (en anglais).
 
@@ -318,8 +318,10 @@ Laissé au constructeur : découpage exact des composants, dessin SVG ou CSS des
 - **Tour qui vient de se fermer** (par exemple `basjd450cc` puis `kh7s` en cours, ou une ligne qui attend les cartes du flop) : les mises sont ramassées dans le pot central. Le pot affiché est la somme de toutes les contributions et aucune mise n'est posée devant les sièges. T1 l'affirme par un test explicite.
 - **Ordre** : T1 commence une fois la tâche 15 du jalon intégrée. T2 et T3 relisent la page `/s/{id}` et les types générés (`web/src/lib/types/`) juste avant de commencer, car les tâches 15 et 16 du jalon touchent ces fichiers.
 
-## 10. Points ouverts pour l'utilisateur
+## 10. Réponses de l'utilisateur (5 décembre 2026)
 
-1. **Jeu à 4 couleurs** (♦ bleu, ♣ vert) par défaut, sans réglage. Préfères-tu le jeu classique à 2 couleurs, ou un réglage pour choisir ?
-2. **Montants prédéfinis** (§ 5.2 : 2 / 2,5 / 3 / 3,5 bb à l'ouverture ; ×2,5 / ×3 / ×3,5 face à une relance ; 33 / 50 / 75 % / pot après le flop) : correspondent-ils aux tailles jouées à ta table ? (Même question ouverte que la spec 1.2 § 16, point 1.)
-3. **Table compacte sur l'écran de résultat** (§ 6, T5) : la veux-tu, ou l'écran de résultat reste-t-il tel quel ?
+1. **Jeu à 4 couleurs** (♠ graphite, ♥ rouge, ♦ bleu, ♣ vert) par défaut, sans réglage : **oui**.
+2. **Montants prédéfinis** du § 5.2 (2 / 2,5 / 3 / 3,5 bb à l'ouverture ; ×2,5 / ×3 / ×3,5 face à une relance ; 33 / 50 / 75 % / pot après le flop) : **conformes**.
+3. **Table compacte sur l'écran de résultat** (§ 6) : **oui** ; T5 n'est plus facultative.
+
+Spécification approuvée le 5 décembre 2026.
