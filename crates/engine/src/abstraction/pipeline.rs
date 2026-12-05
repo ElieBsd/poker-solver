@@ -324,7 +324,7 @@ fn prepare_out_dir(out: &Path, cfg: &AbstractionConfig) -> io::Result<()> {
 /// renvoie l'identifiant. Reprend après une interruption : une étape dont le fichier existe
 /// n'est pas refaite. Déterministe pour une configuration donnée (le nombre de fils ne change
 /// pas le résultat). Mémoire : environ 1,1 Go au plus fort (k-means turn : EHS river 246 Mo,
-/// comptes cumulés 698 Mo, distances et étiquettes 84 Mo).
+/// comptes cumulés 698 Mo, poids, distances et étiquettes 98 Mo).
 pub fn build(
     cfg: &AbstractionConfig,
     out: &Path,

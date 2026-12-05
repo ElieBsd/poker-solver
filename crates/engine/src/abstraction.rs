@@ -106,7 +106,8 @@ impl AbstractionConfig {
         let ok = self.flop >= 1
             && (1..=256).contains(&self.turn)
             && (1..=256).contains(&self.river)
-            && self.bins >= 1;
+            && self.bins >= 1
+            && self.kmeans_iters >= 1;
         if ok {
             Ok(())
         } else {
@@ -215,7 +216,15 @@ mod tests {
                 flop: 0,
                 ..base.clone()
             },
-            AbstractionConfig { bins: 0, ..base },
+            AbstractionConfig {
+                bins: 0,
+                ..base.clone()
+            },
+            // Sans itération, `kmeans_rows` laisserait des étiquettes à `u16::MAX`.
+            AbstractionConfig {
+                kmeans_iters: 0,
+                ..base
+            },
         ] {
             assert!(cfg.validate().is_err(), "{cfg:?}");
         }

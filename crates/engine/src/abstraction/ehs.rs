@@ -160,6 +160,10 @@ pub(crate) fn ehs_counts<F: Fn(u32) -> f32 + ?Sized>(
 /// Histogramme normalisé (somme 1) de l'EHS river de `hole` sur toutes les fins du board (3 ou 4
 /// cartes), `bins` cases de même largeur sur [0, 1]. `river_ehs` donne l'EHS d'un indice river
 /// (`iso::river_indexer`).
+///
+/// # Panics
+///
+/// Si `bins == 0`.
 pub fn ehs_histogram(
     hole: [Card; 2],
     board: &[Card],

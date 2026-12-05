@@ -28,8 +28,8 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 |---|---|---|
 | 1 | Évaluateur 7 cartes, équités, socle du jalon | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 2 | Indexeur d'isomorphisme | Faite, relecture indépendante : approuvée, remarques mineures seulement |
-| 3 | Abstraction en buckets | Faite, revue en attente |
-| 4 | Noyau CFR et jeux jouets | À faire |
+| 3 | Abstraction en buckets | Faite, relecture indépendante : approuvée, remarques mineures seulement |
+| 4 | Noyau CFR et jeux jouets | Faite, revue en attente |
 | 5 | MCCFR, parallélisme, points de contrôle | À faire |
 | 6 | Arbre préflop HU et postflop abstrait | À faire |
 | 7 | Jeu préflop abstrait, solveur, évaluation, stabilité | À faire |
@@ -70,7 +70,7 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
 
 Relecture indépendante : approuvée, remarques mineures seulement ; traitées à la tâche 3 (contrat d'entrée d'`Indexer::index` documenté).
 
-## Tâche 3 (1.2) : faite, revue en attente
+## Tâche 3 (1.2) : faite, relue
 
 Fait : `engine::abstraction` (`Bucketer`, `TrivialAbstraction`, `TableAbstraction::load`, `AbstractionConfig::expected`/`expected_id`, `river_ehs`, `river_ehs_board`, `ehs_histogram`, `kmeans_cdf`, `build`, `estimate_build_seconds`), `crates/engine/data/abstraction.json` (`"id": "unbuilt"`, 1 024 / 256 / 256, 50 cases, graine 20261205, 30 itérations). Principe dans `architecture.md`, choix dans `decisions.md`. **La vraie construction n'a pas été lancée** (sur le Mac, tâche 12 : `worker abstraction build`).
 
@@ -81,7 +81,24 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
 - Mémoire de la vraie construction (calculée) : pic pendant le k-means turn, environ 1,05 Go (EHS river 246 Mo, comptes cumulés turn 698 Mo, poids, distances et étiquettes 98 Mo, sommes partielles 7 Mo), dans le budget de 2 500 Mo.
 - `cargo test --workspace` (debug) : vert, moteur 126 passés, 18 ignorés ; `--release` : vert, moteur 136 passés, 8 ignorés ; clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` (sans `sha2` ni `serde_json`) propres.
 
-Reste : revue indépendante ; construction réelle et `id` à inscrire dans `data/abstraction.json` (Mac, tâches 12 et 17).
+Relecture indépendante : approuvée, remarques mineures seulement ; traitées à la tâche 4 (`AbstractionConfig::validate` refuse `kmeans_iters = 0`, qui faisait paniquer le k-means ; sections `# Panics` de `kmeans_cdf` et `ehs_histogram` ; mémoire du k-means turn dite de la même façon dans `build` et ici).
+
+Reste : construction réelle et `id` à inscrire dans `data/abstraction.json` (Mac, tâches 12 et 17).
+
+## Tâche 4 (1.2) : faite, revue en attente
+
+Fait : `engine::cfr` (trait `Game` par sièges, `InfosetLayout`, `Strategy`, `solve_full` en parcours complet pour `Variant::Vanilla`, `CfrPlus` et `Dcfr`, `Variant::DCFR_DEFAULT` = α 1,5, β 0, γ 2 ; `expected_values`, `best_response_value`, `exploitability`, `deviation_gains` ; `Rng` xoshiro256** sérialisable) et `engine::games` (`Kuhn::new(2)`, `Kuhn::new(3)`, `Leduc`, `RiverToy { bet }`). Principe dans `architecture.md`, choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- `cargo test -p engine --release -- cfr games` : 12 passés en 5,9 à 6,0 s (presque tout pour `kuhn3_cfr`) ; en debug, 10 passés et 2 ignorés en 0,8 s. Valeurs obtenues (contrôles de la spec § 13.3 et § 13.4, valeurs et tolérances inchangées) :
+  - `kuhn2_cfr_plus` (CFR+, 10 000 itérations, 0,05 s) : u₁ = −0,0555556 (−1/18 = −0,0555556), exploitabilité 9,6e-6.
+  - `kuhn3_cfr` (vanilla, 100 000 itérations, 6,0 s) : u₁ = −0,029475 (dans [−1/32, −1/48]), u₂ = −0,020676 (−1/48 = −0,020833), u₃ = 0,050150 (dans [1/24, 5/96]) ; gains de déviation 2,3e-4, 3,7e-4, 4,1e-4.
+  - `leduc_dcfr` (DCFR, 2 000 itérations, 0,77 s) : u₁ = −0,0856065 (référence −0,085606424078), exploitabilité 5,9e-5 (500 itérations : 4,4e-4 ; 1 000 : 2,0e-4 ; 4 000 : 1,3e-5).
+  - `river_toy_dcfr` (DCFR, 10 000 itérations, 3,5 ms par taille) : b = 0,33 : bluff 0,248190, call 0,751907, exploitabilité 8,0e-6 ; b = 0,5 : 0,333432, 0,666682, 1,4e-5 ; b = 1 : 0,500000, 0,500000, 4e-13 ; b = 2 : 0,666568, 0,333318, 2,9e-5. À 1 000 itérations, b = 0,5 et b = 2 dépassent encore 1e-4 d'exploitabilité : 10 000 est le nombre retenu.
+  - `rng_is_reproducible` (même suite pour deux `Rng::seeded(7)`, même suite après sérialisation JSON de l'état), `matches_reference_outputs` (11520, 0, 1509978240, 1215971899390074240 depuis l'état 1, 2, 3, 4, comme l'implémentation de référence), `analytic_best_responses` (meilleures réponses et exploitabilité de la river à b = 1 calculées à la main : 0,5 / 0 / 0,25, et 0 à l'équilibre exact), règles et nombre d'ensembles d'information de Kuhn (12 et 48) et Leduc (288).
+- `cargo test --workspace` (debug) : vert, moteur 136 passés, 20 ignorés (dont `kuhn3_cfr` et `leduc_dcfr`, « release ») ; `--release` : vert, moteur 148 passés, 8 ignorés ; clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` propres.
+
+Reste : revue indépendante.
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

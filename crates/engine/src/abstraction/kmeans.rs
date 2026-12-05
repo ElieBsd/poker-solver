@@ -378,6 +378,11 @@ fn farthest(dist: &[f32], keep: impl Fn(usize) -> bool) -> usize {
 /// histogrammes `points` (`dim` cases par point, poids égaux), k-means++ à graine fixée puis au
 /// plus `iters` itérations de Lloyd. Renvoie une étiquette par point (`0..k`) et les centroïdes
 /// sous forme de fonctions de répartition (`k × dim`). Même résultat quel que soit `threads`.
+///
+/// # Panics
+///
+/// Si `dim == 0`, si `points` n'est pas fait de lignes de `dim` cases, si `k` n'est pas dans
+/// `1..=65536`, s'il y a moins de `k` points (`n < k`) ou si `iters == 0`.
 pub fn kmeans_cdf(
     points: &[f32],
     dim: usize,
