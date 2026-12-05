@@ -146,3 +146,168 @@ pub struct ExportHand {
     pub engine_version: String,
     pub decisions: Vec<DecisionAnalysis>,
 }
+
+// --- File de jobs et ouvriers (spec 1.2 § 10) ---
+
+/// Corps de `POST /api/worker/claim` : ce que l'ouvrier sait faire. `name` doit être le nom
+/// associé à son jeton dans `WORKER_TOKENS`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct WorkerHello {
+    pub name: String,
+    pub ram_mb: u32,
+    pub threads: u32,
+    pub arch: String,
+    pub solver_key: String,
+    /// Types de jobs acceptés (`preflop`, `selftest`).
+    pub kinds: Vec<String>,
+}
+
+/// Job revendiqué. `spec` : `SolveSpec` sérialisée pour un job `preflop`, `{}` pour un
+/// `selftest`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ClaimedJob {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub id: i64,
+    pub key: String,
+    pub kind: String,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+    pub spec: serde_json::Value,
+}
+
+/// Corps d'un heartbeat : progression libre (itérations, stabilité, temps restant estimé).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct Heartbeat {
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+    pub progress: serde_json::Value,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "lowercase")]
+pub enum JobAction {
+    Continue,
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct HeartbeatReply {
+    pub action: JobAction,
+}
+
+/// Fin d'un job : `sha256` d'une solution déjà téléversée (`preflop`) ou rapport (`selftest`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct CompleteBody {
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional, type = "unknown"))]
+    pub result: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct FailBody {
+    pub error: String,
+}
+
+/// Corps de `POST /api/jobs` : `{kind: "preflop", depths?}` (46 profondeurs par défaut) ou
+/// `{kind: "selftest"}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct NewJobs {
+    pub kind: String,
+    #[serde(default)]
+    pub depths: Option<Vec<f64>>,
+}
+
+/// Réponse de `PUT /api/worker/solutions/{sha256}` (201 si la ligne est nouvelle, 200 sinon).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct UploadReply {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub id: i64,
+    pub sha256: String,
+    pub created: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "lowercase")]
+pub enum JobState {
+    Queued,
+    Running,
+    Done,
+    Failed,
+    Cancelled,
+}
+
+/// Un job vu par la page « État ». `depth_bb` : profondeur d'un job `preflop`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct JobView {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub id: i64,
+    pub key: String,
+    pub kind: String,
+    pub priority: u32,
+    pub state: JobState,
+    pub attempts: u32,
+    pub min_ram_mb: u32,
+    pub worker: Option<String>,
+    pub depth_bb: Option<f64>,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+    pub progress: Option<serde_json::Value>,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+    pub result: Option<serde_json::Value>,
+    pub error: Option<String>,
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub solution_id: Option<i64>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Un ouvrier connu. `seen_ago_s` : secondes depuis sa dernière requête (horloge du serveur).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct WorkerView {
+    pub name: String,
+    pub ram_mb: u32,
+    pub threads: u32,
+    pub arch: String,
+    pub solver_key: String,
+    pub last_seen: String,
+    pub seen_ago_s: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "lowercase")]
+pub enum DepthState {
+    Computed,
+    Running,
+    Missing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DepthView {
+    pub depth_bb: f64,
+    pub state: DepthState,
+}
+
+/// `GET /api/status`. `jobs` : en cours, puis en file (ordre de revendication), puis les 20
+/// derniers finis. `depths` : les 46 profondeurs de la bibliothèque pour la `solver_key` courante.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct StatusView {
+    pub solver_key: String,
+    pub workers: Vec<WorkerView>,
+    pub jobs: Vec<JobView>,
+    pub depths: Vec<DepthView>,
+    pub last_selftest: Option<JobView>,
+}

@@ -1,7 +1,10 @@
 pub mod export;
 pub mod hands;
+pub mod jobs;
 pub mod pushfold;
 pub mod sessions;
+pub mod status;
+pub mod worker;
 
 use crate::error::ApiError;
 use axum::Json;

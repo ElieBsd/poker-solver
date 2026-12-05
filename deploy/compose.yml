@@ -15,6 +15,7 @@ services:
     environment:
       AUTH_MODE: tailscale
       ALLOWED_LOGINS: ${ALLOWED_LOGINS:-}
+      WORKER_TOKENS: ${WORKER_TOKENS:-}
 
   litestream:
     image: litestream/litestream:0.5.18

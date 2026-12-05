@@ -13,7 +13,9 @@ pub use evaluate::{Evaluation, NodeEval, Stability, evaluate, stability};
 pub use game::{At, Deal, PfState, PreflopGame};
 pub use library::{LibNode, Library, pseudo_harmonic};
 pub use solution::{PreflopSolution, SolutionError, SolutionHeader, sha256_hex, solver_key};
-pub use solve::{SolveError, SolveProgress, SolveSpec, SolveStats, solve_preflop};
+pub use solve::{
+    RAM_MARGIN_MB, SolveError, SolveProgress, SolveSpec, SolveStats, min_ram_mb, solve_preflop,
+};
 pub use tree::{
     PfAction, PfNode, PostAction, PostNode, PostflopConfig, PostflopTree, PreflopTree, Seat,
     SizeRule, TreeConfig, raise_id,

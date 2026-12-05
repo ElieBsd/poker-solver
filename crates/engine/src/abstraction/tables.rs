@@ -49,6 +49,11 @@ fn invalid(msg: String) -> io::Error {
 }
 
 impl TableAbstraction {
+    /// Octets des trois tables en mémoire (flop en `u16`, turn et river en `u8`, une entrée par
+    /// indice canonique) : ≈ 133 Mo, quel que soit le nombre de buckets. Vérifié contre les
+    /// tailles des indexeurs par un test.
+    pub const MEMORY_BYTES: u64 = 2 * 1_286_792 + 13_960_050 + 123_156_254;
+
     /// Lit `manifest.json`, `flop.bin`, `turn.bin` et `river.bin` de `dir` et vérifie tailles
     /// (celles des indexeurs), empreintes, identifiant et bornes des buckets. C'est à l'appelant
     /// de comparer `id()` à l'identifiant attendu (`AbstractionConfig::expected_id`).
@@ -266,6 +271,14 @@ pub(crate) fn write_tables(
 pub(crate) mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn memory_bytes_match_indexer_sizes() {
+        let expected = 2 * u64::from(flop_indexer().size())
+            + u64::from(turn_indexer().size())
+            + u64::from(river_indexer().size());
+        assert_eq!(TableAbstraction::MEMORY_BYTES, expected);
+    }
 
     /// Dossier temporaire propre au test, vidé à la création.
     pub(crate) fn temp_dir(name: &str) -> PathBuf {

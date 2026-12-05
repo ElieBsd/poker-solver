@@ -1,21 +1,32 @@
-use server::{AppState, Config, SolverCache, build_app, open_db};
-use std::sync::Arc;
+use server::{AppState, Config, build_app, open_db, prepare_solutions_dir};
 
 #[tokio::main]
 async fn main() {
-    let config = Config::from_env();
+    let config = Config::from_env().unwrap_or_else(|e| {
+        eprintln!("configuration invalide : {e}");
+        std::process::exit(1);
+    });
+    if let Err(e) = prepare_solutions_dir(&config.solutions_dir) {
+        eprintln!(
+            "dossier des solutions {} inutilisable (SOLUTIONS_DIR) : {e}",
+            config.solutions_dir.display()
+        );
+        std::process::exit(1);
+    }
     let db = open_db(&config.database_url)
         .await
         .expect("ouverture de la base");
     let listener = tokio::net::TcpListener::bind(&config.bind)
         .await
         .expect("écoute sur BIND");
-    println!("server {} sur {}", server::ENGINE_VERSION, config.bind);
-    let state = AppState {
-        db,
-        config: Arc::new(config),
-        solver: Arc::new(SolverCache::new()),
-    };
+    let state = AppState::new(db, config);
+    println!(
+        "server {} sur {} (solver_key {}, solutions dans {})",
+        server::ENGINE_VERSION,
+        state.config.bind,
+        state.solver_key,
+        state.config.solutions_dir.display()
+    );
     axum::serve(listener, build_app(state))
         .await
         .expect("serveur");

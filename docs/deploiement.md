@@ -75,6 +75,15 @@ curl -s http://127.0.0.1:8080/api/health
 
 `ALLOWED_LOGINS` vide autorise tout compte du tailnet ; la comparaison avec l'en-tête `Tailscale-User-Login` ignore la casse. Ne jamais commiter `.env`.
 
+### Variables des ouvriers de calcul (jalon 1.2)
+
+À partir de la version 1.2 (la procédure complète arrive à la tâche 17) :
+
+- `WORKER_TOKENS` (`.env`, passée par `compose.yml`) : `nom:jeton,nom:jeton`, un jeton long et aléatoire par machine de calcul (`openssl rand -hex 32`). Vide : les routes `/api/worker/…` répondent 401 à tous. Ces routes n'exigent pas l'en-tête Tailscale (le jeton porteur suffit). Le nom est celui que l'ouvrier déclare (`worker run --name`). Une entrée mal formée arrête le serveur au démarrage.
+- `SOLUTIONS_DIR` : dossier des solutions, `/data/solutions` par défaut (dans le volume `poker-data`), créé au démarrage ; ne pas la définir en production. Sans elle, `AUTH_MODE=dev` prend `<dossier temporaire>/poker-solver-solutions`.
+- `SOLVER_ABSTRACTION` : ne pas la définir en production (défaut : l'identifiant des tables de `crates/engine/data/abstraction.json`) ; `trivial` en développement et en bout en bout seulement.
+- `LEASE_S` (120) et `CLAIM_WAIT_S` (30) : bail d'un job et attente d'une revendication, en secondes ; défauts à garder.
+
 ### Installation réelle (2026-12-05)
 
 L'image n'a pas été tirée de GHCR (paquet privé) mais construite sur le VPS depuis un clone du dépôt public :

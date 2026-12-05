@@ -33,6 +33,8 @@ pub enum SolutionError {
     Format(u32),
     #[error("fichier décompressé trop grand (plus de 16 Mo)")]
     TooLarge,
+    #[error("en-tête incohérent : {0}")]
+    Header(String),
 }
 
 /// En-tête d'une solution. `stability` vaut `Stability::UNKNOWN` (infini) quand elle n'a pas été
@@ -219,6 +221,29 @@ impl PreflopSolution {
         Ok(PreflopSolution { header, nodes })
     }
 
+    /// Sens de l'en-tête, que `decode` ne contrôle pas : profondeur finie dans [5, 150] bb,
+    /// `solver_key` égale à celle de l'abstraction et de l'arbre de l'en-tête, chemins de nœuds
+    /// uniques. À appeler avant d'accepter ou de charger une solution reçue.
+    pub fn validate(&self) -> Result<(), SolutionError> {
+        let h = &self.header;
+        let bad = |why: String| Err(SolutionError::Header(why));
+        if !(h.depth_bb.is_finite() && (5.0..=150.0).contains(&h.depth_bb)) {
+            return bad(format!("profondeur {} hors de [5, 150] bb", h.depth_bb));
+        }
+        let expected = solver_key(&h.abstraction_id, &h.tree);
+        if h.solver_key != expected {
+            return bad(format!(
+                "solver_key {} différente de celle de l'abstraction et de l'arbre ({expected})",
+                h.solver_key
+            ));
+        }
+        let mut seen = std::collections::HashSet::new();
+        if let Some(n) = self.nodes.iter().find(|n| !seen.insert(n.path.as_str())) {
+            return bad(format!("chemin de nœud en double : « {} »", n.path));
+        }
+        Ok(())
+    }
+
     /// Fréquences uniformes, EV nulles, atteinte 1 : tests et développement.
     pub fn uniform(depth_bb: f64, tree: &TreeConfig, solver_key: &str) -> Self {
         let pf = PreflopTree::build(depth_bb, tree);
@@ -348,6 +373,38 @@ mod tests {
         // Exactement 16 Mo : lu jusqu'au bout (puis refusé pour sa signature).
         let bytes = zstd::bulk::compress(&raw[1..], 1).unwrap();
         assert_eq!(PreflopSolution::decode(&bytes), Err(SolutionError::Magic));
+    }
+
+    #[test]
+    fn header_semantics_are_checked() {
+        let v1 = TreeConfig::v1();
+        let good = |depth: f64| {
+            let mut s = PreflopSolution::uniform(depth, &v1, &solver_key("trivial", &v1));
+            s.header.abstraction_id = "trivial".into();
+            s
+        };
+        for depth in [5.0, 27.5, 150.0] {
+            assert_eq!(good(depth).validate(), Ok(()), "{depth}");
+        }
+        let header_err =
+            |s: &PreflopSolution| matches!(s.validate(), Err(SolutionError::Header(_)));
+        for depth in [4.99, 150.01, f64::NAN, f64::INFINITY] {
+            let mut s = good(10.0);
+            s.header.depth_bb = depth;
+            assert!(header_err(&s), "{depth}");
+        }
+        // Clé qui ne correspond pas à l'abstraction ou à l'arbre de l'en-tête.
+        let mut s = good(10.0);
+        s.header.abstraction_id = "0123456789abcdef".into();
+        assert!(header_err(&s));
+        let mut s = good(10.0);
+        s.header.tree = TreeConfig::jam_fold();
+        assert!(header_err(&s));
+        // Chemins en double.
+        let mut s = good(10.0);
+        let first = s.nodes[0].clone();
+        s.nodes.push(first);
+        assert!(header_err(&s));
     }
 
     #[test]

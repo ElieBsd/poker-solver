@@ -13,8 +13,8 @@
 
 use super::evaluate::{Evaluation, NodeEval, Stability, evaluate, stability};
 use super::game::PreflopGame;
-use super::tree::TreeConfig;
-use crate::abstraction::Bucketer;
+use super::tree::{PreflopTree, TreeConfig};
+use crate::abstraction::{AbstractionConfig, Bucketer, TableAbstraction, TrivialAbstraction};
 use crate::cfr::{Game, Mccfr, MccfrOptions};
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -180,6 +180,25 @@ impl SolveSpec {
     pub fn checkpoint_name(&self) -> String {
         format!("preflop-{}-{}.ck", self.depth_bb, self.tree.hash())
     }
+}
+
+/// Marge fixe de `min_ram_mb` (Mo) : évaluation, piles des fils, tas (décision de la tâche 8, à
+/// mesurer au R4 sur le Mac).
+pub const RAM_MARGIN_MB: u64 = 512;
+
+/// RAM minimale d'un ouvrier pour calculer la profondeur `depth_bb` (Mo, arrondi au-dessus) :
+/// tables du MCCFR (`PreflopTree::memory_bytes` avec les buckets de l'abstraction), tables
+/// d'abstraction chargées et `RAM_MARGIN_MB`. Abstraction `trivial` : un bucket par street, pas de
+/// tables ; toute autre : buckets et tables de `data/abstraction.json`.
+pub fn min_ram_mb(depth_bb: f64, tree: &TreeConfig, abstraction_id: &str) -> u32 {
+    let (buckets, tables) = if abstraction_id == TrivialAbstraction.id() {
+        ([1, 1, 1], 0)
+    } else {
+        let c = AbstractionConfig::expected();
+        ([c.flop, c.turn, c.river], TableAbstraction::MEMORY_BYTES)
+    };
+    let bytes = PreflopTree::build(depth_bb, tree).memory_bytes(buckets) + tables;
+    u32::try_from(bytes.div_ceil(1 << 20) + RAM_MARGIN_MB).unwrap_or(u32::MAX)
 }
 
 /// Calcule une profondeur (voir l'en-tête du module). `progress` est appelée après chaque tranche
@@ -404,6 +423,34 @@ mod tests {
             eval_samples: 20_000,
             checkpoint_every_s: 0.0,
         }
+    }
+
+    #[test]
+    fn min_ram_counts_tables_abstraction_and_margin() {
+        use crate::abstraction::{AbstractionConfig, TableAbstraction};
+        use crate::preflop::PreflopTree;
+        let v1 = TreeConfig::v1();
+        let mib = |b: u64| b.div_ceil(1 << 20);
+        for depth in [5.0, 20.0, 150.0] {
+            let tree = PreflopTree::build(depth, &v1);
+            let trivial = min_ram_mb(depth, &v1, "trivial");
+            assert_eq!(
+                u64::from(trivial),
+                mib(tree.memory_bytes([1, 1, 1])) + RAM_MARGIN_MB,
+                "{depth}"
+            );
+            let c = AbstractionConfig::expected();
+            let real = min_ram_mb(depth, &v1, "0123456789abcdef");
+            assert_eq!(
+                u64::from(real),
+                mib(tree.memory_bytes([c.flop, c.turn, c.river]) + TableAbstraction::MEMORY_BYTES)
+                    + RAM_MARGIN_MB,
+                "{depth}"
+            );
+        }
+        // Tables réelles : ≈ 133 Mo de buckets en plus à toute profondeur.
+        assert!(min_ram_mb(5.0, &v1, "unbuilt") > min_ram_mb(5.0, &v1, "trivial") + 130);
+        assert!(min_ram_mb(150.0, &v1, "unbuilt") > min_ram_mb(5.0, &v1, "unbuilt"));
     }
 
     /// Calcul avec arrêt demandé dès `stop_after` itérations ; tranches d'une itération si

@@ -185,23 +185,12 @@ async fn counts_come_from_hands_table() {
     use axum::body::Body;
     use axum::http::Request;
     use http_body_util::BodyExt;
-    use server::{AppState, Config, SolverCache, build_app, open_db};
-    use std::sync::Arc;
+    use server::{AppState, build_app, open_db};
     use tower::ServiceExt;
 
-    let config = Config {
-        database_url: "sqlite::memory:".into(),
-        bind: "127.0.0.1:0".into(),
-        web_dir: "does-not-exist".into(),
-        auth_mode: AuthMode::Dev,
-        allowed_logins: vec![],
-    };
+    let config = common::test_config(AuthMode::Dev, &[]);
     let db = open_db(&config.database_url).await.unwrap();
-    let app = build_app(AppState {
-        db: db.clone(),
-        config: Arc::new(config),
-        solver: Arc::new(SolverCache::new()),
-    });
+    let app = build_app(AppState::new(db.clone(), config));
     let req = |method: &str, uri: &str, body: Option<Value>| {
         let b = body.map_or(Body::empty(), |v| Body::from(v.to_string()));
         Request::builder()
