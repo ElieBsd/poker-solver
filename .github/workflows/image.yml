@@ -32,6 +32,5 @@ jobs:
           build-args: GIT_HASH=${{ steps.meta.outputs.sha }}
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha }}
-            ${{ steps.meta.outputs.image }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

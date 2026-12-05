@@ -2,7 +2,7 @@
 
 Procédure de la spec § 11. Les étapes 1 à 6 se font sur le VPS ou depuis le poste de développement ; les commandes sont à copier telles quelles (remplacer ce qui est entre `<…>`). Rien d'ici n'a été exécuté sur le VPS à la date d'écriture (2026-12-05) : l'image et les scripts ont été vérifiés en local (voir `docs/contexte/etat.md`).
 
-Le dépôt GitHub est `ElieBsd/poker-solver` ; l'image est publiée par `.github/workflows/image.yml` à chaque push sur `main`, en `ghcr.io/eliebsd/poker-solver:<sha>` (hash court du commit, `linux/amd64`) et `:latest`.
+Le dépôt GitHub est `ElieBsd/poker-solver` ; l'image est publiée par `.github/workflows/image.yml` à chaque push sur `main`, en `ghcr.io/eliebsd/poker-solver:<sha>` (hash court du commit, `linux/amd64`) .
 
 ## 0. Construire l'image en local (facultatif)
 
@@ -91,7 +91,7 @@ Puis à la main :
 
 ## 5. Sauvegarde
 
-Attendre une minute après la première écriture (Litestream réplique en continu), puis créer une session et 3 mains dans l'application, attendre quelques secondes et lancer :
+Créer une session et 3 mains dans l'application, attendre une minute (Litestream réplique en continu), puis lancer :
 
 ```bash
 ./restore-test.sh

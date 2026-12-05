@@ -1,10 +1,11 @@
 # Contexte de build : la racine du dépôt. Plateforme de l'hôte par défaut ; la CI construit linux/amd64.
 #   docker-buildx build --load -f deploy/Dockerfile --build-arg GIT_HASH=$(git rev-parse --short HEAD) -t poker-solver:dev .
-# CARGO_BUILD_JOBS (build-arg, vide par défaut = tous les cœurs) : à poser pour limiter la charge.
+# CARGO_BUILD_JOBS (build-arg, `default` = tous les cœurs, valeur de cargo) : un nombre limite la charge.
+# Ne jamais le laisser vide : cargo refuse une valeur vide.
 
 # 1. Module WebAssembly de la notation (même script qu'en développement : mêmes options de taille).
 FROM rust:1.100-bookworm AS wasm
-ARG CARGO_BUILD_JOBS
+ARG CARGO_BUILD_JOBS=default
 ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 # wasm-pack : binaire publié (plus rapide que cargo install), épinglé par version et somme SHA-256
 # (relevées le 2026-12-05 sur les archives de la version 0.15.1 ; pas de somme publiée par le projet).
@@ -38,7 +39,7 @@ RUN npm run build
 
 # 3. Serveur. .git n'est pas dans le contexte : build.rs lit GIT_HASH (sinon « +unknown »).
 FROM rust:1.100-bookworm AS server
-ARG CARGO_BUILD_JOBS
+ARG CARGO_BUILD_JOBS=default
 ARG GIT_HASH=unknown
 ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS} GIT_HASH=${GIT_HASH}
 WORKDIR /src

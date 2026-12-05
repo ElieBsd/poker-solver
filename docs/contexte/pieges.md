@@ -40,6 +40,7 @@
 - colima ne partage que `$HOME` avec la VM : un fichier monté depuis `/tmp` ou le dossier temporaire de session (`/private/tmp/…`) apparaît comme un **dossier vide** dans le conteneur (erreur litestream « read /etc/litestream.yml: is a directory »). Mettre les fichiers de test sous le dépôt (par exemple `.superpowers/`).
 - zsh ne découpe pas `$COMPOSE` en mots (`export COMPOSE="docker-compose -p x …"` puis `$COMPOSE up` : « no such file or directory ») : lancer en `bash -c`. `restore-test.sh` (bash) lit `COMPOSE` avec `read -a`, donc l'accepte.
 - `.superpowers/` et `.env` sont ignorés par git ET par `.dockerignore` ; `docs/` aussi (hors contexte de build). Un `.env` factice dans `deploy/` (pour `docker-compose config`) doit être supprimé après usage.
-- Le conteneur `app` pèse peu : 7,5 Mo de pic (processus) après 50 mains à la même taille de tapis, car la solution est en cache. La limite de 256 Mo ne s'approche qu'avec de nombreuses solutions différentes en cache (`SolverCache`).
+- Le conteneur `app` pèse peu : 7,5 Mo de pic (processus) après 50 mains à la même taille de tapis, car la solution est en cache (mesure locale ; l'effet de tapis variés sur `SolverCache` n'a pas été mesuré).
+- `ARG CARGO_BUILD_JOBS` sans valeur par défaut, recopié dans `ENV`, donne une variable vide et cargo échoue (« could not parse »). Défaut `default`. Piège passé inaperçu parce que les builds locaux passaient toujours l'argument : tester aussi sans aucun `--build-arg`.
 - `litestream restore` ne touche pas la production mais exige les variables du `.env` (compose les marque obligatoires) : lancer `restore-test.sh` sur la machine où se trouve `.env`.
 

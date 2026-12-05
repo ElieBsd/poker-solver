@@ -6,16 +6,24 @@ set -uo pipefail
 fail=0
 bad() { echo "ÉCHEC : $*" >&2; fail=1; }
 
+# Chaque sonde échoue fermée : un outil absent ou en échec est un échec, jamais un « OK ».
+
 # 1. Le port 8080 n'écoute que sur la boucle locale.
-while read -r _ _ _ addr _; do
-  case "$addr" in
-    127.0.0.1:8080|'[::1]:8080') ;;
-    *:8080) bad "port 8080 à l'écoute sur $addr" ;;
-  esac
-done < <(ss -ltnH)
+if ! listening=$(ss -ltnH 2>&1); then
+  bad "ss a échoué ou est absent : $listening"
+else
+  while read -r _ _ _ addr _; do
+    case "$addr" in
+      127.0.0.1:8080|'[::1]:8080') ;;
+      *:8080) bad "port 8080 à l'écoute sur $addr" ;;
+    esac
+  done <<< "$listening"
+fi
 
 # 2. Aucune publication Docker sur toutes les interfaces (conteneurs du projet compose « poker-solver »).
-if docker ps --filter label=com.docker.compose.project=poker-solver --format '{{.Names}} {{.Ports}}' | grep -E '0\.0\.0\.0|:::' >&2; then
+if ! published=$(docker ps --filter label=com.docker.compose.project=poker-solver --format '{{.Names}} {{.Ports}}' 2>&1); then
+  bad "docker ps a échoué ou est absent : $published"
+elif echo "$published" | grep -E '0\.0\.0\.0|:::|\[::\]' >&2; then
   bad "conteneur publié sur toutes les interfaces (lignes ci-dessus)"
 fi
 

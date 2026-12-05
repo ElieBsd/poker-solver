@@ -7,8 +7,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 read -r -a COMPOSE <<< "${COMPOSE:-docker compose}"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-chmod 777 "$tmp"   # le conteneur litestream n'a pas forcément le même utilisateur
+# Le conteneur litestream tourne en root et écrit des fichiers root dans $tmp (mode 700, accessible à root
+# seulement) : le nettoyage passe donc par le conteneur, puis le dossier vide est supprimé.
+cleanup() {
+  "${COMPOSE[@]}" run --rm --no-deps -T -v "$tmp:/restore" --entrypoint sh litestream -c 'rm -rf /restore/* /restore/.[!.]*' >/dev/null 2>&1 || true
+  rmdir "$tmp" 2>/dev/null || true
+}
+trap cleanup EXIT
 
 run() { "${COMPOSE[@]}" run --rm --no-deps -T -v "$tmp:/restore" --entrypoint "$1" litestream "${@:2}"; }
 

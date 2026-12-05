@@ -30,6 +30,7 @@ services:
       LITESTREAM_SECRET_ACCESS_KEY: ${LITESTREAM_SECRET_ACCESS_KEY:?manquant dans .env}
       REPLICA_BUCKET: ${REPLICA_BUCKET:?manquant dans .env}
       REPLICA_ENDPOINT: ${REPLICA_ENDPOINT:?manquant dans .env}
+      REPLICA_REGION: ${REPLICA_REGION:-}
     depends_on:
       - app
 
