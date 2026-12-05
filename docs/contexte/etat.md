@@ -37,10 +37,10 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 9 | Analyse d'une main sur l'arbre préflop | Faite, relecture indépendante : approuvée (fractions de pot, tapis, arrondis, 3 joueurs et textes § 9.6 vérifiés) |
 | 10 | Serveur : file de jobs, ouvriers, solutions | Faite, relecture indépendante : approuvée après une passe de correction (dépôt qui solde les jobs de la profondeur ; reprise par l'ouvrier seul détenteur après expiration du bail) |
 | 11 | Serveur : bibliothèque, nœud préflop, ré-analyse | Faite, relecture indépendante : approuvée (bibliothèque échangée atomiquement, ré-analyse coalescente avec comparaison de la notation) |
-| 12 | Binaire worker | Faite, revue en attente |
+| 12 | Binaire worker | Faite, revue : deux corrections importantes (point de contrôle gardé après un 409, panne en fin de calcul), faites au tour 1, seconde relecture propre |
 | 13 | postflop-solver, étage 4 (b), selftest, bancs R1 à R4 | À faire |
 | 14 | Différentiel contre pokerkit | À faire |
-| 15 | Front : écran de résultat généralisé | Faite, revue en attente |
+| 15 | Front : écran de résultat généralisé | Faite, revue approuvée |
 | 16 | Front : page État et bouts en bout | À faire |
 | 17 | Déploiement, procédure du Mac, clôture | À faire |
 
@@ -198,7 +198,7 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 
 Reste : la tâche 15 lit `GET /api/preflop/node` (`tree_path` et `stack_bb` de la décision) ; la tâche 16 branche « Ré-analyser toutes les mains » sur `POST /api/reanalyze` ; la tâche 17 mesure la mémoire du conteneur.
 
-## Tâche 12 (1.2) : faite, revue en attente
+## Tâche 12 (1.2) : faite, revue approuvée (tour 1)
 
 Fait : crate `crates/worker` (binaire `worker`, bibliothèque du même nom). `worker run` (revendication, calcul dans un fil, heartbeat depuis le fil principal avec la progression, `cancel` → arrêt en gardant le point de contrôle, Ctrl+C → point de contrôle puis `release` et sortie, erreur → `fail`, fin → `solutions/<sha256>.pfsol`, `PUT`, `complete`, point de contrôle effacé ; job `selftest` : `engine::selftest` (7 cartes, indexeurs flop, turn, river) et `complete` avec le rapport) ; `worker solve <spec.json> -o <fichier>` (hors ligne, reprise, Ctrl+C) ; `worker abstraction build` (estimation, arrêt sans `--yes` au-delà de 30 min) et `verify` ; `worker push-mirror`. Moteur : `SolveProgress::start_iteration` (itération de départ du passage, > 0 après reprise d'un point de contrôle). Choix dans `decisions.md`.
 
