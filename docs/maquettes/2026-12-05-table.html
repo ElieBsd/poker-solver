@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette · écran de saisie « table » · 5 décembre 2026</title>
+<!--
+  Maquette statique de la spec docs/superpowers/specs/2026-12-05-interface-table-design.md.
+  Aucune dépendance, aucune image : HTML, CSS et quelques lignes de JS (sélecteur de démonstration).
+  Montants calculés avec parse_line (ligne « basjd450cckh7s2dx600 », niveau 100/200,
+  Héros 6 400, Léa 4 150, Marc 9 800). Liste des mains : valeurs fictives.
+-->
+<style>
+:root {
+	--bg: #14161a; --panel: #1c1f25; --border: #2d323b; --text: #e4e6ea; --muted: #9099a6;
+	--accent: #4a7fd4; --warn: #e39a2d; --raise: #d9534f; --amber: #e8b84a;
+	--mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+	--sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--s: #1d2430; --h: #d0393e; --d: #2a6fd1; --c: #1f8a4c;
+	--face: #f7f5ef;
+	color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #0e1013; color: var(--text); font-family: var(--sans); line-height: 1.5; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+.caption { width: 1216px; margin: 28px auto 10px; color: var(--muted); font-size: 0.85rem; display: flex; justify-content: space-between; }
+.caption b { color: var(--text); font-weight: 600; }
+.app { width: 1216px; margin: 0 auto 40px; padding: 18px 16px 24px; background: var(--bg); border: 1px solid #1f2329; border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+a { color: var(--accent); text-decoration: none; }
+.back { margin: 0 0 10px; font-size: .95rem; }
+
+/* Ruban (inchangé) */
+.ribbon { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: .6rem .9rem; margin-bottom: 12px; }
+.ribbon .top, .ribbon .stacks { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; }
+.ribbon .top { color: var(--muted); margin-bottom: .2rem; }
+.ribbon .top span:first-child { color: var(--text); font-weight: 600; }
+.ribbon .hero { font-weight: 600; }
+
+/* Grille table + relecture */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; margin-bottom: 12px; }
+
+/* ---------- Table ---------- */
+.table { position: relative; height: 410px; }
+.rail {
+	position: absolute; left: 40px; right: 40px; top: 52px; bottom: 64px; border-radius: 200px;
+	background: linear-gradient(180deg, #2a2d34 0%, #1a1c21 55%, #131518 100%);
+	box-shadow: 0 18px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08), inset 0 -2px 6px rgba(0,0,0,.5);
+	padding: 13px;
+}
+.felt {
+	position: relative; width: 100%; height: 100%; border-radius: 190px; overflow: hidden;
+	background:
+		radial-gradient(ellipse at 50% 42%, rgba(255,255,255,.07), transparent 60%),
+		repeating-radial-gradient(circle at 30% 30%, rgba(255,255,255,.012) 0 1px, transparent 1px 3px),
+		radial-gradient(ellipse at 50% 50%, #1e7a55 0%, #14583d 62%, #0d3b29 100%);
+	box-shadow: inset 0 0 0 2px rgba(255,255,255,.06), inset 0 0 50px rgba(0,0,0,.45);
+}
+.felt::after { /* liseré intérieur */
+	content: ''; position: absolute; inset: 18px; border-radius: 170px; border: 1px solid rgba(255,255,255,.07); pointer-events: none;
+}
+.center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -60%); text-align: center; }
+.street { font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.55); margin-bottom: 6px; }
+.board { display: flex; gap: 7px; justify-content: center; }
+.pot { margin-top: 10px; display: inline-flex; align-items: baseline; gap: 10px; background: rgba(0,0,0,.32); border: 1px solid rgba(255,255,255,.08); padding: 3px 14px; border-radius: 999px; }
+.pot b { font-size: 1.02rem; }
+.pot .bb { color: rgba(255,255,255,.6); font-size: .85rem; }
+.total { display: block; margin-top: 4px; font-size: .78rem; color: rgba(255,255,255,.55); }
+
+/* Cartes */
+.card {
+	position: relative; width: 52px; height: 72px; border-radius: 6px; background: var(--face);
+	box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 4px 10px rgba(0,0,0,.25); flex: none;
+	font-weight: 700; line-height: 1;
+}
+.card .r { position: absolute; left: 6px; top: 6px; font-size: 1.05rem; }
+.card .p { position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); font-size: 1.75rem; }
+.card .rs { position: absolute; left: 6px; top: 24px; font-size: .8rem; }
+.card.s { color: var(--s); } .card.h { color: var(--h); } .card.d { color: var(--d); } .card.c { color: var(--c); }
+.card.slot { background: rgba(0,0,0,.14); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.12); }
+.card.back {
+	background:
+		repeating-linear-gradient(45deg, rgba(255,255,255,.09) 0 2px, transparent 2px 7px),
+		repeating-linear-gradient(-45deg, rgba(255,255,255,.09) 0 2px, transparent 2px 7px),
+		linear-gradient(160deg, #2a3c66, #1f2d4d);
+	box-shadow: inset 0 0 0 3px #f2efe6, 0 2px 6px rgba(0,0,0,.4);
+}
+.card.sm { width: 34px; height: 48px; border-radius: 5px; }
+.card.lg { width: 58px; height: 80px; }
+.card.lg .r { font-size: 1.15rem; } .card.lg .p { font-size: 2rem; }
+
+/* Sièges */
+.seat { position: absolute; width: 178px; text-align: center; }
+.seat .cards { display: flex; justify-content: center; gap: 4px; margin-bottom: -10px; position: relative; z-index: 0; }
+.plate {
+	position: relative; z-index: 1; background: rgba(17,19,23,.94); border: 1px solid #2c3139; border-radius: 10px;
+	padding: 6px 10px 7px; box-shadow: 0 6px 18px rgba(0,0,0,.45);
+}
+.plate .who { display: flex; justify-content: center; align-items: center; gap: 7px; font-weight: 600; font-size: .95rem; }
+.pos { font-size: .68rem; font-weight: 700; letter-spacing: .06em; color: #c9ced6; background: #2b3038; border-radius: 4px; padding: 1px 5px; }
+.stack { font-size: 1.05rem; font-weight: 600; }
+.stack small { color: var(--muted); font-weight: 400; font-size: .8rem; }
+.last { margin-top: 5px; display: inline-block; font-size: .76rem; color: #d6dae0; background: rgba(0,0,0,.45); border-radius: 999px; padding: 1px 10px; }
+.seat.hero .plate { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 6px 18px rgba(0,0,0,.45); }
+.seat.toact .plate { box-shadow: 0 0 0 2px var(--amber), 0 0 22px rgba(232,184,74,.35), 0 6px 18px rgba(0,0,0,.45); border-color: var(--amber); }
+.toact-tag { position: absolute; top: -11px; right: 10px; z-index: 2; background: var(--amber); color: #1b1608; font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+.seat.hero .cards { gap: 6px; margin-bottom: -8px; }
+.seat.hero .cards .card:first-child { transform: rotate(-4deg) translateY(2px); }
+.seat.hero .cards .card:last-child { transform: rotate(4deg) translateY(2px); }
+
+.s-lea { left: 9%; top: 0; }
+.s-marc { right: 9%; top: 0; }
+.s-hero { left: 50%; bottom: -6px; transform: translateX(-50%); }
+.seat.hero .card { width: 46px; height: 64px; }
+.seat.hero .card .p { font-size: 1.6rem; }
+
+/* Mises et bouton */
+.bet { position: absolute; display: flex; align-items: center; gap: 6px; }
+.chips { position: relative; width: 22px; height: 22px; }
+.chip { position: absolute; left: 0; width: 22px; height: 22px; border-radius: 50%; border: 3px dashed rgba(255,255,255,.85); box-shadow: 0 1px 2px rgba(0,0,0,.5), inset 0 0 0 2px rgba(0,0,0,.15); }
+.chip.t1 { background: #2f5fb3; } .chip.t2 { background: #b8383a; } .chip.t3 { background: #2b2f36; }
+.chip:nth-child(1) { top: 0; } .chip:nth-child(2) { top: -4px; } .chip:nth-child(3) { top: -8px; }
+.bet .amt { background: rgba(0,0,0,.55); border-radius: 999px; padding: 1px 9px; font-weight: 600; font-size: .88rem; }
+.b-marc { right: 21%; top: 158px; }
+.dealer { position: absolute; left: calc(50% + 104px); bottom: 74px; width: 24px; height: 24px; border-radius: 50%; background: #f2efe6; color: #15171b; font-weight: 800; font-size: .78rem; display: grid; place-items: center; box-shadow: 0 2px 4px rgba(0,0,0,.5), inset 0 -2px 0 rgba(0,0,0,.15); }
+
+/* Relecture */
+.review { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: .7rem .9rem; }
+.review h2 { margin: 0 0 .5rem; font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.review .row { display: grid; grid-template-columns: 4.2rem 1fr; gap: .5rem; padding: .35rem 0; border-top: 1px solid #262a31; font-size: .93rem; }
+.review .row:first-of-type { border-top: none; }
+.review .label { color: var(--muted); }
+.sh { color: #e0666a; } .sd { color: #6f9be6; } .ss { color: #c9ced6; } .sc { color: #4cb87a; }
+
+/* Ligne */
+.entry { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); margin-bottom: 12px; }
+.line { display: flex; align-items: center; gap: .5rem; padding: .6rem .9rem; border-bottom: 1px solid var(--border); }
+.prompt { color: var(--accent); }
+.field { flex: 1; font-family: var(--mono); font-size: 1.05rem; padding: .45rem .6rem; border: 1px solid var(--accent); border-radius: 6px; background: transparent; outline: 2px solid rgba(74,127,212,.35); outline-offset: 1px; }
+.caret { display: inline-block; width: 2px; height: 1.15em; background: var(--text); vertical-align: -3px; margin-left: 1px; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.canonical { padding: .3rem .9rem; color: var(--muted); font-family: var(--mono); }
+
+/* Zone de commande */
+.command { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: .7rem .9rem .55rem; }
+.cmd-head { display: flex; align-items: center; gap: 12px; margin-bottom: .6rem; }
+.cmd-head .title { font-weight: 600; font-size: 1rem; }
+.cmd-head .title .seatname { color: var(--amber); }
+.cmd-head .spacer { flex: 1; }
+button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 0 .85rem; height: 40px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: background .12s, border-color .12s; }
+button:hover { background: #22262d; border-color: #3a414c; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.primary:hover { background: #5a8ce0; }
+button.ghost { background: transparent; }
+kbd { font-family: var(--mono); font-size: .72rem; color: var(--muted); border: 1px solid #3a404a; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; line-height: 1.35; }
+button.primary kbd { color: #dfe8fa; border-color: rgba(255,255,255,.4); }
+.actions { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+.actions + .actions { margin-top: 10px; }
+.big { font-weight: 600; min-width: 112px; justify-content: center; }
+.raise { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 9px; background: rgba(0,0,0,.14); flex-wrap: wrap; }
+.raise .lbl { color: var(--muted); font-size: .88rem; margin: 0 4px 0 2px; }
+.preset { height: 34px; padding: 0 .6rem; font-size: .9rem; }
+.preset .pp { color: var(--muted); }
+.amount { height: 34px; width: 150px; font: inherit; font-family: var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 0 .6rem; }
+.amount::placeholder { color: #6b7380; font-family: var(--sans); }
+.keys { color: var(--muted); font-size: .85rem; margin-top: .55rem; }
+
+/* Sélecteur */
+.picker-wrap { display: flex; gap: 28px; align-items: flex-start; }
+.picker { display: grid; gap: 4px; }
+.prow { display: flex; gap: 4px; align-items: center; }
+.prow .suit { width: 22px; text-align: center; font-size: 1.15rem; }
+.pc {
+	width: 40px; height: 52px; padding: 0; border-radius: 5px; background: var(--face); border: none; position: relative;
+	display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-weight: 700; line-height: 1;
+	box-shadow: 0 1px 2px rgba(0,0,0,.4); transition: transform .12s, box-shadow .12s;
+}
+.pc .pr { font-size: 1rem; } .pc .ps { font-size: .95rem; }
+.pc.s { color: var(--s); } .pc.h { color: var(--h); } .pc.d { color: var(--d); } .pc.c { color: var(--c); }
+.pc:hover:not(.used) { background: #fff; transform: translateY(-3px); box-shadow: 0 0 0 2px var(--accent), 0 6px 12px rgba(0,0,0,.45); }
+.pc.used { opacity: .28; cursor: default; background: linear-gradient(to top right, transparent calc(50% - 1px), #555 50%, transparent calc(50% + 1px)), var(--face); }
+.pc.sel { transform: translateY(-4px); box-shadow: 0 0 0 2px var(--accent), 0 6px 12px rgba(0,0,0,.45); }
+.picker-side { color: var(--muted); font-size: .88rem; max-width: 330px; }
+.picker-side .mini { display: flex; gap: 6px; margin: 6px 0 12px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; margin-top: 4px; }
+.seg span { padding: 3px 12px; font-size: .85rem; font-weight: 600; }
+.seg span.on { background: var(--accent); color: #fff; }
+
+/* Liste des mains */
+.hands { list-style: none; margin: 12px 0 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.hands li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; gap: 1rem; padding: .5rem .9rem; border-bottom: 1px solid var(--border); }
+.hands li:last-child { border-bottom: none; }
+.hands .seq, .hands .draft { color: var(--muted); }
+.hands .canon { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note { width: 1216px; margin: -26px auto 36px; color: #6f7784; font-size: .8rem; }
+</style>
+</head>
+<body>
+
+<div class="caption">
+	<span><b>Écran de saisie</b> · flop, Héros doit parler face à une mise de Marc</span>
+	<span>Maquette statique · 5 décembre 2026 · fenêtre de 1 280 px</span>
+</div>
+
+<div class="app">
+	<p class="back"><a href="#">← Sessions</a></p>
+
+	<header class="ribbon">
+		<div class="top">
+			<span>Session « Vendredi chez Marc »</span>
+			<span>Niveau 4 : 100/200</span>
+			<span>3 joueurs</span>
+			<span>Flops vus à 3 : 2 / 14</span>
+		</div>
+		<div class="stacks num">
+			<span class="hero">Héros 6&#8239;400 (32 bb)</span>
+			<span>Léa 4&#8239;150 (20,8 bb)</span>
+			<span>Marc 9&#8239;800 (49 bb)</span>
+		</div>
+	</header>
+
+	<div class="grid">
+		<section class="table num" aria-hidden="true">
+			<div class="rail"><div class="felt">
+				<div class="center">
+					<div class="street">Flop</div>
+					<div class="board">
+						<div class="card lg h"><span class="r">K</span><span class="p">♥</span></div>
+						<div class="card lg s"><span class="r">7</span><span class="p">♠</span></div>
+						<div class="card lg d"><span class="r">2</span><span class="p">♦</span></div>
+						<div class="card lg slot"></div>
+						<div class="card lg slot"></div>
+					</div>
+					<div class="pot"><b>Pot 1&#8239;350</b><span class="bb">6,75 bb</span></div>
+					<span class="total">Total 1&#8239;950</span>
+				</div>
+			</div></div>
+
+			<!-- Léa (SB) -->
+			<div class="seat s-lea">
+				<div class="cards"><div class="card sm back"></div><div class="card sm back"></div></div>
+				<div class="plate">
+					<div class="who">Léa <span class="pos">SB</span></div>
+					<div class="stack">3&#8239;700 <small>· 18,5 bb</small></div>
+				</div>
+				<span class="last">Check</span>
+			</div>
+
+			<!-- Marc (BB) -->
+			<div class="seat s-marc">
+				<div class="cards"><div class="card sm back"></div><div class="card sm back"></div></div>
+				<div class="plate">
+					<div class="who">Marc <span class="pos">BB</span></div>
+					<div class="stack">8&#8239;750 <small>· 43,8 bb</small></div>
+				</div>
+				<span class="last">Mise</span>
+			</div>
+			<div class="bet b-marc">
+				<div class="chips"><span class="chip t1"></span><span class="chip t2"></span><span class="chip t2"></span></div>
+				<span class="amt">600</span>
+			</div>
+
+			<!-- Héros (BTN) -->
+			<div class="dealer">D</div>
+			<div class="seat s-hero hero toact">
+				<div class="cards">
+					<div class="card s"><span class="r">A</span><span class="p">♠</span></div>
+					<div class="card d"><span class="r">J</span><span class="p">♦</span></div>
+				</div>
+				<div class="plate">
+					<span class="toact-tag">À parler</span>
+					<div class="who">Héros <span class="pos">BTN</span></div>
+					<div class="stack">5&#8239;950 <small>· 29,8 bb</small></div>
+				</div>
+			</div>
+		</section>
+
+		<aside class="review num" aria-live="polite">
+			<h2>Relecture</h2>
+			<div class="row"><span class="label">Préflop</span><span>Héros (BTN) relance à 450 (2,25 bb) · Léa (SB) paie · Marc (BB) paie</span></div>
+			<div class="row"><span class="label">Flop</span><span><span class="sh">K♥</span> <span class="ss">7♠</span> <span class="sd">2♦</span> · pot 1&#8239;350 (6,75 bb) · Léa check · Marc mise 600 (44&#8239;%)</span></div>
+		</aside>
+	</div>
+
+	<div class="entry">
+		<div class="line">
+			<span class="prompt">❯</span>
+			<div class="field">basjd450cckh7s2dx600<span class="caret"></span></div>
+		</div>
+		<div class="canonical">b AsJd 450 c c / Kh7s2d x 600</div>
+	</div>
+
+	<section class="command num">
+		<div class="cmd-head">
+			<span class="title">À <span class="seatname">Héros</span> de parler</span>
+			<span class="spacer"></span>
+			<button class="ghost">⌫ Retirer</button>
+			<button class="primary">Valider <kbd>Entrée</kbd></button>
+		</div>
+		<div class="actions">
+			<button class="big">Passer <kbd>F</kbd></button>
+			<button class="big">Payer 600 <kbd>C</kbd></button>
+			<button class="big">Tapis 5&#8239;950 <kbd>A</kbd></button>
+		</div>
+		<div class="actions">
+			<div class="raise">
+				<span class="lbl">Relancer à</span>
+				<button class="preset"><span class="pp">Min</span> 1&#8239;200</button>
+				<button class="preset"><span class="pp">33&#8239;%</span> 1&#8239;442</button>
+				<button class="preset"><span class="pp">50&#8239;%</span> 1&#8239;875</button>
+				<button class="preset"><span class="pp">75&#8239;%</span> 2&#8239;513</button>
+				<button class="preset"><span class="pp">Pot</span> 3&#8239;150</button>
+				<input class="amount" placeholder="autre montant" aria-label="Autre montant">
+				<button class="preset">Relancer</button>
+			</div>
+		</div>
+		<div class="keys">Entrée : valider et analyser · Ctrl+Entrée : brouillon · ↑ : main précédente · ? : aide</div>
+	</section>
+
+	<ol class="hands num">
+		<li><span class="seq">14</span><span class="canon">s A5s f a f</span><span>Tapis · EV perdue 0,00 bb · ≈ Approché (arbre préflop)</span></li>
+		<li><span class="seq">13</span><span class="canon">g KTo f 600 f</span><span>Payer · EV perdue 0,31 bb · ≈ Approché (arbre préflop)</span></li>
+		<li><span class="seq">12</span><span class="canon">b QhQd 500 c f / 9c6h2s x 450 c / Td x x / 3s x 900 c g</span><span>Pas de référence</span></li>
+	</ol>
+</div>
+
+<div class="caption">
+	<span><b>Étape suivante</b> · Héros paie, Léa passe : l'automate attend la turn, le sélecteur remplace la barre d'actions</span>
+	<span>Cliquer une carte disponible pour l'ajouter à la ligne</span>
+</div>
+
+<div class="app">
+	<div class="entry">
+		<div class="line">
+			<span class="prompt">❯</span>
+			<div class="field"><span id="demo-line">basjd450cckh7s2dx600 c f</span><span class="caret"></span></div>
+		</div>
+		<div class="canonical" id="demo-canon">b AsJd 450 c c / Kh7s2d x 600 c f</div>
+	</div>
+
+	<section class="command">
+		<div class="cmd-head">
+			<span class="title" id="demo-title">Turn ? (1 carte)</span>
+			<span class="spacer"></span>
+			<button class="ghost" id="demo-undo">⌫ Retirer</button>
+			<button class="primary">Valider <kbd>Entrée</kbd></button>
+		</div>
+		<div class="picker-wrap">
+			<div class="picker" id="picker" role="grid" aria-label="Sélecteur de cartes"></div>
+			<div class="picker-side">
+				<div>Cartes déjà utilisées : grisées et barrées.</div>
+				<div class="mini">
+					<div class="card sm s"><span class="r" style="font-size:.85rem;left:4px;top:4px">A</span><span class="p" style="font-size:1.1rem">♠</span></div>
+					<div class="card sm d"><span class="r" style="font-size:.85rem;left:4px;top:4px">J</span><span class="p" style="font-size:1.1rem">♦</span></div>
+					<div class="card sm h"><span class="r" style="font-size:.85rem;left:4px;top:4px">K</span><span class="p" style="font-size:1.1rem">♥</span></div>
+					<div class="card sm s"><span class="r" style="font-size:.85rem;left:4px;top:4px">7</span><span class="p" style="font-size:1.1rem">♠</span></div>
+					<div class="card sm d"><span class="r" style="font-size:.85rem;left:4px;top:4px">2</span><span class="p" style="font-size:1.1rem">♦</span></div>
+				</div>
+				<div>À l'étape « Tes cartes ? », le choix de position précède les cartes :</div>
+				<div class="seg"><span class="on">BTN</span><span>SB</span><span>BB</span></div>
+				<div style="margin-top:12px">Clavier : <kbd>Tab</kbd> entre dans la grille, flèches, <kbd>Entrée</kbd> choisit, <kbd>Échap</kbd> revient à la ligne. Les touches tapées dans la ligne restent la voie rapide.</div>
+			</div>
+		</div>
+		<div class="keys">Entrée : valider et analyser · Ctrl+Entrée : brouillon · ↑ : main précédente · ? : aide</div>
+	</section>
+</div>
+<p class="note">Couleurs des cartes : jeu à 4 couleurs (♠ graphite, ♥ rouge, ♦ bleu, ♣ vert). Les montants de la barre d'actions sont ceux que donne parse_line pour cette ligne ; la liste des mains est fictive.</p>
+
+<script>
+// Démonstration du sélecteur : cartes utilisées grisées, un clic ajoute « / Xx » à la ligne.
+const RANKS = 'AKQJT98765432', SUITS = [['s', '♠', 'pique'], ['h', '♥', 'cœur'], ['d', '♦', 'carreau'], ['c', '♣', 'trèfle']];
+const NAMES = { A: 'As', K: 'Roi', Q: 'Dame', J: 'Valet', T: 'Dix', 9: 'Neuf', 8: 'Huit', 7: 'Sept', 6: 'Six', 5: 'Cinq', 4: 'Quatre', 3: 'Trois', 2: 'Deux' };
+const used = new Set(['As', 'Jd', 'Kh', '7s', '2d']);
+const base = 'basjd450cckh7s2dx600 c f', baseCanon = 'b AsJd 450 c c / Kh7s2d x 600 c f';
+let picked = null;
+const picker = document.getElementById('picker');
+for (const [s, sym, name] of SUITS) {
+	const row = document.createElement('div');
+	row.className = 'prow'; row.setAttribute('role', 'row');
+	row.innerHTML = `<span class="suit pc-${s}" style="color:var(--${s === 's' ? 'muted' : s})">${sym}</span>`;
+	for (const r of RANKS) {
+		const id = r + s, b = document.createElement('button');
+		b.className = `pc ${s}` + (used.has(id) ? ' used' : '');
+		b.innerHTML = `<span class="pr">${r}</span><span class="ps">${sym}</span>`;
+		b.setAttribute('aria-label', `${NAMES[r]} de ${name}`);
+		if (used.has(id)) { b.setAttribute('aria-disabled', 'true'); b.title = 'Déjà utilisée'; }
+		b.dataset.card = id;
+		b.addEventListener('mousedown', (e) => e.preventDefault());
+		b.addEventListener('click', () => pick(b));
+		row.appendChild(b);
+	}
+	picker.appendChild(row);
+}
+function pick(b) {
+	if (b.classList.contains('used')) return;
+	if (picked === b) return undo();
+	if (picked) return;
+	picked = b; b.classList.add('sel');
+	document.getElementById('demo-line').textContent = base + ' / ' + b.dataset.card;
+	document.getElementById('demo-canon').textContent = baseCanon + ' / ' + b.dataset.card;
+	document.getElementById('demo-title').textContent = 'À Marc de parler (la barre d’actions revient)';
+}
+function undo() {
+	if (!picked) return;
+	picked.classList.remove('sel'); picked = null;
+	document.getElementById('demo-line').textContent = base;
+	document.getElementById('demo-canon').textContent = baseCanon;
+	document.getElementById('demo-title').textContent = 'Turn ? (1 carte)';
+}
+document.getElementById('demo-undo').addEventListener('click', undo);
+</script>
+</body>
+</html>
