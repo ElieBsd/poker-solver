@@ -1,11 +1,14 @@
 import type { HandInput } from '#lib/types/HandInput.ts';
 import type { HandView } from '#lib/types/HandView.ts';
+import type { JobView } from '#lib/types/JobView.ts';
+import type { NewJobs } from '#lib/types/NewJobs.ts';
 import type { NewSession } from '#lib/types/NewSession.ts';
 import type { PreflopNodeView } from '#lib/types/PreflopNodeView.ts';
 import type { PushFoldSolution } from '#lib/types/PushFoldSolution.ts';
 import type { SessionListItem } from '#lib/types/SessionListItem.ts';
 import type { SessionPatch } from '#lib/types/SessionPatch.ts';
 import type { SessionView } from '#lib/types/SessionView.ts';
+import type { StatusView } from '#lib/types/StatusView.ts';
 
 /** Réponse hors 2xx. `body` : JSON décodé (`{ error }` ou `{ diagnostics }`), sinon le texte brut, sinon null. */
 export class ApiFailure extends Error {
@@ -65,3 +68,11 @@ export const getPreflopNode = (stackBb: number, sbPost: number, path: string) =>
 		'GET',
 		`/api/preflop/node?stack_bb=${stackBb}&sb_post=${sbPost}&path=${encodeURIComponent(path)}`
 	);
+
+// Page « État » (spec 1.2 § 10.3, § 11.2).
+export const getStatus = () => request<StatusView>('GET', '/api/status');
+/** Jobs créés ou remis en file ; liste vide : rien à faire. */
+export const createJobs = (body: NewJobs) => request<JobView[]>('POST', '/api/jobs', body);
+export const cancelJob = (id: number) => request<JobView>('POST', `/api/jobs/${id}/cancel`);
+/** 202 sans corps. */
+export const reanalyze = () => request<null>('POST', '/api/reanalyze');

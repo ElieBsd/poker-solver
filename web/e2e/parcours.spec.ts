@@ -1,24 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { createSession } from './session';
 
 /** Espace fine insécable des milliers (U+202F). */
 const NNBSP = '\u202f';
 
-type NewSession = { name: string; players: string; stack: string; levels: string };
-
-/** Remplit le formulaire « Nouvelle session » et l'envoie par `Entrée` ; attend la ligne de saisie. */
-async function createSession(page: Page, s: NewSession) {
-	await page.goto('/');
-	await page.getByLabel('Nom', { exact: true }).fill(s.name);
-	await page.getByLabel('Joueurs', { exact: true }).fill(s.players);
-	await page.getByLabel('Tapis de départ', { exact: true }).fill(s.stack);
-	await page.getByLabel('Niveaux', { exact: true }).fill(s.levels);
-	await page.keyboard.press('Enter');
-	await expect(page).toHaveURL(/\/s\/\d+$/);
-	await expect(page.getByLabel('Ligne de saisie')).toBeFocused();
-}
-
-test('main B : de la saisie au résultat', async ({ page }) => {
-	await createSession(page, { name: 'HU test', players: 'Héros, Marc', stack: '3600', levels: '200/400' });
+// Main B à 4 bb au lieu de 9 : depuis le jalon 1.2, 9 bb est lu dans la bibliothèque préflop des
+// bouts en bout (preflop.spec.ts) ; sous 5 bb, `SbOpen` reste le tapis/passe exact du jalon 1.1.
+test('main B à 4 bb (tapis/passe exact) : de la saisie au résultat', async ({ page }) => {
+	await createSession(page, { name: 'HU test', players: 'Héros, Marc', stack: '1600', levels: '200/400' });
 	const t0 = Date.now();
 	await page.keyboard.type('s k9s a');
 	await expect(page.getByTestId('hand-row')).toHaveCount(0); // aucun résultat avant validation
@@ -34,10 +23,10 @@ test('main B : de la saisie au résultat', async ({ page }) => {
 	await page.keyboard.press('Enter'); // ligne vide → résultat
 	await expect(page).toHaveURL(/\/s\/\d+\/h\/\d+$/);
 	await expect(page.getByTestId('recommended')).toHaveText('TAPIS');
-	await expect(page.getByTestId('ev-table')).toContainText('+0,56 bb');
+	await expect(page.getByTestId('ev-table')).toContainText('+0,68 bb'); // relevé le 2026-12-05
 	await expect(page.getByTestId('ev-table')).toContainText('−0,50 bb');
 	await expect(page.getByTestId('verdict')).toContainText('EV perdue 0,00 bb');
-	await expect(page.getByTestId('badge')).toContainText('Approché');
+	await expect(page.getByTestId('badge')).toHaveText('✓ Exact · tapis/passe');
 	await expect(page.getByTestId('cell-18')).toHaveClass(/hero/);
 	await page.keyboard.press('Escape');
 	await expect(page).toHaveURL(/\/s\/\d+$/);

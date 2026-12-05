@@ -51,6 +51,7 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: npm run build
-      # Parcours de bout en bout : le serveur release (compilé par Playwright) sert web/build.
+      # Parcours de bout en bout : le serveur release (compilé par Playwright) sert web/build ;
+      # la mise en place globale compile l'ouvrier et remplit la bibliothèque (quelques secondes).
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e

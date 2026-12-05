@@ -1,5 +1,15 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { ApiFailure, createSession, deleteHand, getPreflopNode, listSessions } from './api';
+import {
+	ApiFailure,
+	cancelJob,
+	createJobs,
+	createSession,
+	deleteHand,
+	getPreflopNode,
+	getStatus,
+	listSessions,
+	reanalyze
+} from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -44,4 +54,22 @@ test('nœud préflop : chemin encodé, 404 en ApiFailure', async () => {
 	expect(err.message).toBe('Nœud absent de la bibliothèque.');
 	const [url] = f.mock.calls[0] as unknown as [string];
 	expect(url).toBe('/api/preflop/node?stack_bb=31.5&sb_post=0.5&path=limp%2Fraise%3A3.5');
+});
+
+test('page « État » : routes de la file et de la ré-analyse', async () => {
+	const f = stub(200, '[]');
+	await createJobs({ kind: 'preflop' });
+	await cancelJob(12);
+	await getStatus();
+	const calls = f.mock.calls as unknown as [string, RequestInit][];
+	expect(calls.map(([url, init]) => `${init.method} ${url}`)).toEqual([
+		'POST /api/jobs',
+		'POST /api/jobs/12/cancel',
+		'GET /api/status'
+	]);
+	expect(calls[0][1].body).toBe('{"kind":"preflop"}');
+	const g = stub(202, '');
+	await expect(reanalyze()).resolves.toBeNull();
+	const [url, init] = g.mock.calls[0] as unknown as [string, RequestInit];
+	expect(`${init.method} ${url}`).toBe('POST /api/reanalyze');
 });
