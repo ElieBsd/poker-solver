@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-05. **Jalon en cours : 1.2 « Préflop HU complet »**, spécification validée par l'utilisateur le 2026-12-05 (`docs/superpowers/specs/2026-12-05-jalon-1-2-preflop-hu-design.md`) ; plan pas encore écrit, aucun code. Le jalon 1.1 « Tapis courts » (tableau ci-dessous) est clos côté code et déployé sur le VPS (port Tailscale 10000).
+Dernière mise à jour : 2026-12-05. **Jalon en cours : 1.2 « Préflop HU complet »**, spécification validée par l'utilisateur le 2026-12-05 (`docs/superpowers/specs/2026-12-05-jalon-1-2-preflop-hu-design.md`) ; plan écrit le 2026-12-05 (`docs/superpowers/plans/2026-12-05-jalon-1-2-preflop-hu.md`, 17 tâches), implémentation en cours (tableau « Jalon 1.2 : avancement »). Le jalon 1.1 « Tapis courts » (tableau ci-dessous) est clos côté code et déployé sur le VPS (port Tailscale 10000).
 
 ## Jalon 1.2 : reprendre ici
 
@@ -21,6 +21,28 @@ Consignes de l'utilisateur pour ce jalon (valables jusqu'à nouvel ordre) :
 - Redéployer sur le VPS seulement à la demande de l'utilisateur (`docs/deploiement.md`, « Installation réelle »).
 
 Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la rédaction (2026-12-05, MacBook M2, scripts Python jetables non versionnés) ; sources relues par un agent de recherche (Wikipedia, Waugh 2013, Johanson 2013, Szafron 2013, Lanctot 2017, GTO Wizard, HoldemResources, Miltersen et Sørensen 2007).
+
+## Jalon 1.2 : avancement
+
+| # | Tâche | État |
+|---|---|---|
+| 1 | Évaluateur 7 cartes, équités, socle du jalon | À faire |
+| 2 | Indexeur d'isomorphisme | À faire |
+| 3 | Abstraction en buckets | À faire |
+| 4 | Noyau CFR et jeux jouets | À faire |
+| 5 | MCCFR, parallélisme, points de contrôle | À faire |
+| 6 | Arbre préflop HU et postflop abstrait | À faire |
+| 7 | Jeu préflop abstrait, solveur, évaluation, stabilité | À faire |
+| 8 | Format des solutions et bibliothèque | À faire |
+| 9 | Analyse d'une main sur l'arbre préflop | À faire |
+| 10 | Serveur : file de jobs, ouvriers, solutions | À faire |
+| 11 | Serveur : bibliothèque, nœud préflop, ré-analyse | À faire |
+| 12 | Binaire worker | À faire |
+| 13 | postflop-solver, étage 4 (b), selftest, bancs R1 à R4 | À faire |
+| 14 | Différentiel contre pokerkit | À faire |
+| 15 | Front : écran de résultat généralisé | À faire |
+| 16 | Front : page État et bouts en bout | À faire |
+| 17 | Déploiement, procédure du Mac, clôture | À faire |
 
 ## Jalon 1.1 « Tapis courts » (clos)
 
