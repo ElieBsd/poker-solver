@@ -399,3 +399,120 @@ async fn later_draft_does_not_block_state_update() {
     assert_eq!(s["ctx"]["default_button"], 1);
     assert_eq!(s["hands"][1]["headline"]["best"], json!(["jam"]));
 }
+
+/// Session à 3 joueurs (héros au siège 0), tapis 5 000, niveau 200/400.
+async fn three_session(app: &TestApp) -> i64 {
+    let (st, s) = app
+        .post(
+            "/api/sessions",
+            json!({
+                "name": "Trois",
+                "players": ["Héros", "Léa", "Marc"],
+                "hero_index": 0,
+                "start_stack": 5000,
+                "levels": [{"sb": 200, "bb": 400}],
+            }),
+            L,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    s["id"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn busted_player_leaves_and_play_goes_heads_up() {
+    let app = app().await;
+    let sid = three_session(&app).await;
+    // Héros au bouton fait tapis, Léa (SB) paie et perd, Marc (BB) passe.
+    let (st, h1) = post_hand(&app, sid, "b asks a c f ad kd 2c 3h 4s g", false).await;
+    assert_eq!(st, StatusCode::CREATED, "{h1}");
+    let s = session(&app, sid).await;
+    assert_eq!(s["ctx"]["players"], json!(["Héros", "Marc"]));
+    assert_eq!(s["ctx"]["hero"], 0);
+    assert_eq!(s["ctx"]["stacks"], json!([10400, 4600]));
+    assert_eq!(s["stacks_estimated"], json!([false, false]));
+    // Léa (siège suivant) éliminée : Marc est au bouton, donc petite blinde du tête-à-tête.
+    assert_eq!(s["ctx"]["default_button"], 1);
+    assert_eq!(s["ended"], Value::Null);
+    // La main éliminatoire garde son contexte à 3 joueurs.
+    assert_eq!(h1["ctx"]["players"], json!(["Héros", "Léa", "Marc"]));
+
+    // Main suivante en tête-à-tête : héros en grosse blinde face au tapis de Marc (11,5 bb).
+    let (st, h2) = post_hand(&app, sid, "g k9s a c", false).await;
+    assert_eq!(st, StatusCode::CREATED, "{h2}");
+    assert_eq!(h2["ctx"]["players"], json!(["Héros", "Marc"]));
+    let d = &h2["decisions"][0];
+    assert_eq!(d["node"], "BbVsJam", "{d}");
+    assert_eq!(d["quality"], "ApproxModel");
+    assert!((d["stack_bb"].as_f64().unwrap() - 11.5).abs() < 1e-9);
+    assert!(!d["actions"].as_array().unwrap().is_empty());
+
+    // PATCH des tapis : un tapis par joueur restant.
+    let (st, _) = app
+        .patch(
+            &format!("/api/sessions/{sid}"),
+            json!({"stacks": [8000, 7000]}),
+            L,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = app
+        .patch(
+            &format!("/api/sessions/{sid}"),
+            json!({"stacks": [5000, 5000, 5000]}),
+            L,
+        )
+        .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn busted_hero_ends_the_session() {
+    let app = app().await;
+    let sid = three_session(&app).await;
+    let (st, h1) = post_hand(&app, sid, "b asks a c f ad kd 2c 3h 4s p", false).await;
+    assert_eq!(st, StatusCode::CREATED, "{h1}");
+    let s = session(&app, sid).await;
+    assert_eq!(s["ended"], "Session terminée : le héros est éliminé.");
+    assert_eq!(s["ctx"]["stacks"], json!([0, 10400, 4600]));
+
+    // Nouvelle main refusée, message clair ; un brouillon reste possible.
+    let (st, body) = post_hand(&app, sid, "b qq a c f", false).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "Session terminée : le héros est éliminé.");
+    let (st, _) = post_hand(&app, sid, "b qq", true).await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    // Corriger la dernière main enregistrée (le héros gagne) rouvre la session, à 2.
+    let (st, _) = app
+        .put(
+            &format!("/api/hands/{}", h1["id"]),
+            json!({"line": "b asks a c f ad kd 2c 3h 4s g"}),
+            L,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let s = session(&app, sid).await;
+    assert_eq!(s["ended"], Value::Null);
+    assert_eq!(s["ctx"]["players"], json!(["Héros", "Marc"]));
+    let (st, _) = post_hand(&app, sid, "g k9s a c", false).await;
+    assert_eq!(st, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn last_player_standing_ends_the_session() {
+    let app = app().await;
+    let sid = hu_session(&app).await;
+    // Le héros (SB, 3 600) fait tapis, Léa paie et perd 3 600 sur 8 000 : il en reste 4 400.
+    // Puis Léa, de nouveau, perd tout.
+    let (st, _) = post_hand(&app, sid, "s asks a c ad kd 2c 3h 4s g", false).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, _) = post_hand(&app, sid, "g asks a c ad kd 2c 3h 4s g", false).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let s = session(&app, sid).await;
+    assert_eq!(s["ctx"]["stacks"], json!([11600, 0]));
+    assert_eq!(s["ended"], "Session terminée : il reste un seul joueur.");
+    let (st, body) = post_hand(&app, sid, "s qq a", false).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "Session terminée : il reste un seul joueur.");
+}

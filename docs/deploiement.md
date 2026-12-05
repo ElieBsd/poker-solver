@@ -2,7 +2,7 @@
 
 Procédure de la spec § 11. Les étapes 1 à 6 se font sur le VPS ou depuis le poste de développement ; les commandes sont à copier telles quelles (remplacer ce qui est entre `<…>`). Rien d'ici n'a été exécuté sur le VPS à la date d'écriture (2026-12-05) : l'image et les scripts ont été vérifiés en local (voir `docs/contexte/etat.md`).
 
-Le dépôt GitHub est `ElieBsd/poker-solver` ; l'image est publiée par `.github/workflows/image.yml` à chaque push sur `main`, en `ghcr.io/eliebsd/poker-solver:<sha>` (hash court du commit, `linux/amd64`) .
+Le dépôt GitHub est `ElieBsd/poker-solver` ; l'image est publiée par `.github/workflows/image.yml` à chaque push sur `main`, en `ghcr.io/eliebsd/poker-solver:<sha>` (hash court du commit, `linux/amd64`).
 
 ## 0. Construire l'image en local (facultatif)
 
@@ -73,7 +73,7 @@ docker compose ps
 curl -s http://127.0.0.1:8080/api/health
 ```
 
-`ALLOWED_LOGINS` vide autorise tout compte du tailnet. Ne jamais commiter `.env`.
+`ALLOWED_LOGINS` vide autorise tout compte du tailnet ; la comparaison avec l'en-tête `Tailscale-User-Login` ignore la casse. Ne jamais commiter `.env`.
 
 ## 4. Contrôles d'exposition
 

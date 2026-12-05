@@ -37,6 +37,18 @@ async fn known_login_passes() {
 }
 
 #[tokio::test]
+async fn login_comparison_ignores_case() {
+    // Tailscale garde la casse du fournisseur d'identité (`Name@github`) ; `.env` peut l'écrire
+    // en minuscules, ou l'inverse.
+    let app = spawn(AuthMode::Tailscale, &["name@github"]).await;
+    let (status, _) = app.get("/api/sessions", Some("Name@GitHub")).await;
+    assert_eq!(status, StatusCode::OK);
+    let app = spawn(AuthMode::Tailscale, &["Name@github"]).await;
+    let (status, _) = app.get("/api/sessions", Some("name@github")).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn empty_allow_list_accepts_any_login() {
     let app = spawn(AuthMode::Tailscale, &[]).await;
     let (status, _) = app.get("/api/sessions", Some("whoever@x.y")).await;

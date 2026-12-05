@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { initEngine, parseLine } from './engine';
 import {
-	ctxFromRecord,
 	endsOnUnfinishedNumber,
 	insertText,
 	underline,
@@ -101,17 +100,5 @@ describe('underline', () => {
 			{ text: 'x', mark: null }
 		]);
 		expect(underline('', [diag(0, 0)])).toEqual([]);
-	});
-});
-
-describe('ctxFromRecord', () => {
-	test('re-parsing a saved line in its own context gives the same record', () => {
-		const line = 'v4150v9800basjd450fckh7s2dx350c9sxxjc900cg';
-		const other: SessionCtx = { ...ctxA, stacks: [8200, 4050, 8100], default_button: 1 };
-		const saved = parseLine(other, line);
-		const again = parseLine(ctxFromRecord(saved.record!), line);
-		expect(again.diagnostics).toEqual([]);
-		expect(again.record).toEqual(saved.record);
-		expect(again.canonical).toBe(saved.canonical);
 	});
 });

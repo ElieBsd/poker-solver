@@ -11,7 +11,7 @@ use crate::ENGINE_VERSION;
 use crate::app::AppState;
 use crate::error::ApiError;
 use crate::models::{DecisionHeadline, HandInput, HandView, InvalidLine};
-use crate::session_state::{SessionState, next_state};
+use crate::session_state::{SessionState, next_state, session_end};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -88,6 +88,10 @@ pub async fn create(
             .ok_or_else(session_not_found)?
             .0
     };
+    // Héros éliminé ou joueur seul : plus de nouvelle main, un brouillon reste possible.
+    if let (Some(end), false) = (session_end(&ctx), input.draft) {
+        return Err(ApiError::new(StatusCode::CONFLICT, end).into());
+    }
     let prepared = prepare(&state, &ctx, input).await?;
 
     let mut tx = state.db.begin().await.map_err(internal)?;
@@ -238,6 +242,8 @@ async fn load_state(
         return Ok(None);
     };
     Ok(Some(SessionState {
+        players: ctx.players,
+        hero: ctx.hero,
         level_index: ctx.level_index,
         levels: ctx.levels,
         stacks: ctx.stacks,
@@ -246,16 +252,19 @@ async fn load_state(
     }))
 }
 
-/// N'écrit que les colonnes que `next_state` modifie.
+/// N'écrit que les colonnes que `next_state` modifie (joueurs et héros compris : un joueur
+/// éliminé quitte la table).
 async fn save_state(
     conn: &mut SqliteConnection,
     session_id: i64,
     s: &SessionState,
 ) -> Result<(), ApiError> {
     sqlx::query(
-        "UPDATE sessions SET level_index = ?, stacks_json = ?, stacks_estimated_json = ?, \
-                             next_button = ? WHERE id = ?",
+        "UPDATE sessions SET players_json = ?, hero_index = ?, level_index = ?, stacks_json = ?, \
+                             stacks_estimated_json = ?, next_button = ? WHERE id = ?",
     )
+    .bind(to_json(&s.players)?)
+    .bind(s.hero as i64)
     .bind(s.level_index as i64)
     .bind(to_json(&s.stacks)?)
     .bind(to_json(&s.stacks_estimated)?)
@@ -414,6 +423,7 @@ pub(crate) async fn load_hand(
         created_at: r.get("created_at"),
         notation: r.get("notation"),
         canonical: r.get("canonical"),
+        ctx: from_json(&r.get::<String, _>("ctx_json"))?,
         is_draft: r.get::<bool, _>("is_draft"),
         record: r
             .get::<Option<String>, _>("record_json")

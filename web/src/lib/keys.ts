@@ -7,6 +7,7 @@ export type Shortcut =
 	| 'save'
 	| 'draft'
 	| 'recall'
+	| 'recallNewer'
 	| 'duplicate'
 	| 'levelUp'
 	| 'levelDown'
@@ -21,7 +22,11 @@ export function digitFromKey(e: KeyLike): string | null {
 	return m ? m[1] : null;
 }
 
-export function shortcutFromKey(e: KeyLike, lineIsEmpty: boolean): Shortcut | null {
+/**
+ * `browsing` : la ligne est une main rappelée, encore intacte ; `↑` remonte alors d'une main de
+ * plus et `↓` redescend (spec § 10.2 « ↑ : main précédente »).
+ */
+export function shortcutFromKey(e: KeyLike, lineIsEmpty: boolean, browsing = false): Shortcut | null {
 	const mod = e.ctrlKey || e.metaKey;
 	if (e.altKey) return null;
 	switch (e.key) {
@@ -30,9 +35,10 @@ export function shortcutFromKey(e: KeyLike, lineIsEmpty: boolean): Shortcut | nu
 			return lineIsEmpty ? 'openLast' : 'save';
 		case 'ArrowUp':
 			if (mod) return 'levelUp';
-			return lineIsEmpty ? 'recall' : null;
+			return lineIsEmpty || browsing ? 'recall' : null;
 		case 'ArrowDown':
-			return mod ? 'levelDown' : null;
+			if (mod) return 'levelDown';
+			return browsing ? 'recallNewer' : null;
 		case 'Escape':
 			return 'clear';
 		case '?':

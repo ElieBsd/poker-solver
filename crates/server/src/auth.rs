@@ -8,7 +8,8 @@ use axum::response::Response;
 
 pub const LOGIN_HEADER: &str = "Tailscale-User-Login";
 
-/// Exige l'en-tête posé par `tailscale serve` ; contrôle `ALLOWED_LOGINS` s'il est renseigné.
+/// Exige l'en-tête posé par `tailscale serve` ; contrôle `ALLOWED_LOGINS` s'il est renseigné,
+/// sans tenir compte de la casse (Tailscale garde celle du fournisseur d'identité).
 pub async fn require_login(
     State(state): State<AppState>,
     req: Request,
@@ -25,7 +26,7 @@ pub async fn require_login(
         .filter(|v| !v.is_empty())
         .ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "Connexion requise."))?;
     let allowed = &state.config.allowed_logins;
-    if !allowed.is_empty() && !allowed.iter().any(|a| a == login) {
+    if !allowed.is_empty() && !allowed.iter().any(|a| a.eq_ignore_ascii_case(login)) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Accès refusé."));
     }
     Ok(next.run(req).await)

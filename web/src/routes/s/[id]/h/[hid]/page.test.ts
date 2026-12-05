@@ -36,7 +36,8 @@ const session = (hands: number): SessionView => ({
 		headline: null
 	})),
 	hand_count: hands,
-	flops_3way: 0
+	flops_3way: 0,
+	ended: null
 });
 
 // Main B (décision relevée sur le serveur le 2026-12-03).
@@ -88,6 +89,7 @@ function handB(over: Partial<HandView> = {}): HandView {
 		created_at: '2026-12-03T17:01:00Z',
 		notation: 's k9s a',
 		canonical: 's K9s a',
+		ctx: ctxB,
 		is_draft: false,
 		record: parseLine(ctxB, 's k9s a').record,
 		decisions: [decisionB],

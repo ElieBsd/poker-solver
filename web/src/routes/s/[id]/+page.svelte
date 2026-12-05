@@ -7,7 +7,6 @@
 	import HelpPanel from '#lib/components/HelpPanel.svelte';
 	import Ribbon from '#lib/components/Ribbon.svelte';
 	import type { Shortcut } from '#lib/keys.ts';
-	import { ctxFromRecord } from '#lib/line.ts';
 	import type { HandInput } from '#lib/types/HandInput.ts';
 	import type { SessionCtx } from '#lib/types/SessionCtx.ts';
 
@@ -16,8 +15,19 @@
 	// Rechargée après chaque enregistrement ou changement de niveau.
 	let session = $derived(data.session);
 	let line = $state('');
-	/** Main rappelée par ↑ : `Entrée` la modifie (PUT) au lieu d'en créer une. */
-	let editing = $state<{ id: number; seq: number; ctx: SessionCtx } | null>(null);
+	/**
+	 * Main rappelée par ↑ : `Entrée` la modifie (PUT) au lieu d'en créer une, dans son propre
+	 * contexte. `index` : rang dans `session.hands` (0 = la plus récente).
+	 */
+	let editing = $state<{
+		id: number;
+		seq: number;
+		ctx: SessionCtx;
+		notation: string;
+		index: number;
+	} | null>(null);
+	// Ligne rappelée encore intacte : ↑/↓ passent à la main précédente/suivante.
+	const browsing = $derived(editing !== null && line === editing.notation);
 	let help = $state(false);
 	let pageError = $state('');
 	let handLine: HandLine;
@@ -57,6 +67,15 @@
 		return last ? getHand(last.id) : null;
 	}
 
+	/** Rappelle la main de rang `index` (0 = la plus récente) ; rien s'il n'y en a pas. */
+	async function recallAt(index: number) {
+		const summary = session.hands[index];
+		if (!summary) return;
+		const h = await getHand(summary.id);
+		line = h.notation;
+		editing = { id: h.id, seq: h.seq, ctx: h.ctx, notation: h.notation, index };
+	}
+
 	async function onshortcut(s: Shortcut) {
 		pageError = '';
 		try {
@@ -66,13 +85,16 @@
 					if (last) await goto(`/s/${session.id}/h/${last.id}`);
 					break;
 				}
-				case 'recall': {
-					const h = await lastHand();
-					if (!h) break;
-					line = h.notation;
-					editing = { id: h.id, seq: h.seq, ctx: h.record ? ctxFromRecord(h.record) : session.ctx };
+				case 'recall':
+					await recallAt(browsing && editing ? editing.index + 1 : 0);
 					break;
-				}
+				case 'recallNewer':
+					if (!editing) break;
+					if (editing.index === 0) {
+						line = '';
+						editing = null;
+					} else await recallAt(editing.index - 1);
+					break;
 				case 'duplicate': {
 					const h = await lastHand();
 					if (!h) break;
@@ -123,6 +145,8 @@
 	ctx={editing?.ctx ?? session.ctx}
 	{submit}
 	{onshortcut}
+	{browsing}
+	ended={editing ? '' : (session.ended ?? '')}
 	note={editing ? `Modification de la main ${editing.seq}` : ''}
 />
 

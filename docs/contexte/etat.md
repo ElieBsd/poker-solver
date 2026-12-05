@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-05 (tâche 14 faite en local ; reste la partie de l'utilisateur). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-05 (revue finale et correctifs de clôture faits ; reste la partie de l'utilisateur). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan), code complet et relu.
 
 | # | Tâche | État |
 |---|---|---|
@@ -16,8 +16,10 @@ Dernière mise à jour : 2026-12-05 (tâche 14 faite en local ; reste la partie 
 | 10 | Types partagés et module WebAssembly | Faite, relecture indépendante : corrections nécessaires (profil wasm ignoré, contrôle de fraîcheur en CI), faites au tour 1, seconde relecture propre |
 | 11 | Front : socle et sessions | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 12 | Front : écran de saisie | Faite, relecture indépendante : une correction nécessaire (avertissements masqués jamais vus), faite au tour 1, seconde relecture propre |
-| 13 | Front : écran de résultat et parcours de bout en bout | Faite, relecture indépendante à venir |
-| 14 | Déploiement, sauvegardes et recette | Faite en local (image, compose, scripts, runbook, CI de l'image) ; déploiement sur le VPS, sauvegarde réelle, mémoire VPS et recette chronométrée : à faire par l'utilisateur ; relecture indépendante à venir |
+| 13 | Front : écran de résultat et parcours de bout en bout | Faite, relecture indépendante : une correction nécessaire (solution demandée sans décision modélisée), faite au tour 1, seconde relecture propre |
+| 14 | Déploiement, sauvegardes et recette | Faite en local (image, compose, scripts, runbook, CI de l'image), relecture indépendante : une correction critique (build sans `CARGO_BUILD_JOBS`) et une importante (contrôle d'exposition qui échoue fermé), faites, seconde relecture propre ; déploiement sur le VPS, sauvegarde réelle, mémoire VPS et recette chronométrée : à faire par l'utilisateur |
+
+**Revue finale de toute la branche** (tâches 6 à 14, 2026-12-05) : prête après corrections ; aucun défaut critique, deux importants (élimination d'un joueur, correction des mains plus anciennes) et des mineurs, tous traités par les correctifs de clôture (dernière section).
 
 Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`.
 
@@ -25,22 +27,14 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Tâches 1 à 14 faites côté code. Suite, dans l'ordre :
+Code du jalon 1.1 complet et relu (voir la dernière section). Suite : la partie de l'utilisateur (« Reste à faire par l'utilisateur », tâche 14), puis le jalon 1.2 dans une nouvelle session.
 
-1. **L'utilisateur déroule `docs/deploiement.md`** (voir « Reste à faire par l'utilisateur » dans la tâche 14 ci-dessous) : critères 5, 6 et 7 de la spec § 12, puis la recette chronométrée (critère 8, `docs/mesures-saisie.md`).
-2. **Revue finale de toute la branche** (tâches 6 à 14) par le contrôleur, remarques différées ci-dessous.
-3. **Jalon 1.2** dans une nouvelle session.
+Consignes et limites connues :
 
-Consignes issues des relectures et arbitrages du contrôleur :
-
-- **Revue finale, remarques mineures différées** (relectures des tâches 6 à 13, à trier) : tests manquants dans `analysis.rs` (BB face à une relance non-tapis `g k2s 1200 c`, deuxième décision de la SB `s k9s c 1600 c`, relance non-tapis de la SB `s k9s 1200`) et condition `is_sb_first` dupliquée ; `fmt_bb_fr` affiche « Tapis effectif de 12 bb : au-delà de 12 bb » pour 12 < S < 12,05 ; `build.rs` : `rerun-if-changed` inopérant en worktree ou avec des refs compactées ; pas de test d'`open_db` sur fichier (WAL) ; login Tailscale comparé en respectant la casse ; contexte de session lu hors de la transaction à l'enregistrement d'une main (PATCH ou double POST concurrents) et pas d'index UNIQUE sur `hands(session_id, seq)` ; réponse 422 sans `expect` pour une ligne tronquée ; tests manquants : `PUT {draft: true}` sur la dernière main, `delete_cascades` ne prouve rien sur la table `decisions` ; modifier la dernière main repart de l'état courant (un `n…` retiré ne restaure pas le niveau) ; `cargo install wasm-pack` lent en CI ; formulaire de session : `getByLabel` exact, message générique si la navigation échoue après création ; cases de la grille non atteignables au clavier ; actions `checkout@v4` et `setup-node@v4` de `ci.yml` signalées obsolètes par GitHub (Node 20), à passer à la version courante (`image.yml` utilise déjà `checkout@v7`).
-
+- **Remarques mineures différées par la revue finale** (jugées sans urgence) : tests manquants dans `analysis.rs` (BB face à une relance non-tapis `g k2s 1200 c`, deuxième décision de la SB `s k9s c 1600 c`, relance non-tapis de la SB `s k9s 1200` ; comportement vérifié à la main) et condition `is_sb_first` dupliquée ; `build.rs` : `rerun-if-changed` inopérant en worktree ou avec des refs compactées ; pas de test d'`open_db` sur fichier (WAL) ; contexte de session lu hors de la transaction à l'enregistrement d'une main et pas d'index UNIQUE sur `hands(session_id, seq)` (à ajouter avec la prochaine migration) ; réponse 422 sans `expect` pour une ligne tronquée ; tests manquants : `PUT {draft: true}` sur la dernière main, `delete_cascades` ne prouve rien sur `decisions` ; modifier la dernière main repart de l'état courant pour le niveau (un `n…` retiré ne restaure pas le niveau) ; `cargo install wasm-pack` lent en CI ; formulaire de session : message générique si la navigation échoue après création ; cases de la grille non atteignables au clavier ; pas de suppression de main depuis l'interface (`DELETE` existe, aucune touche dans la spec).
 - **Grille (écran de résultat).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent (sans effet au jalon 1.1 : la grille ne s'affiche que jusqu'à 12 bb).
-- **Limite connue (écran de saisie, mode modification).** La ligne rappelée par `↑` est analysée côté front avec un contexte reconstruit depuis l'enregistrement de la main ; si l'utilisateur retire un entête (`m`, `v`, `n`, position), la relecture peut différer de ce que le serveur calculera avec `ctx_json`, et le front peut bloquer une ligne que le serveur accepterait. Correction propre : exposer `ctx` dans `HandView` (Rust, `gen-types.sh`), puis l'utiliser dans `+page.svelte` (voir decisions.md).
 
-## Questions ouvertes (pour l'utilisateur)
-
-- **Élimination d'un joueur.** Quand un joueur tombe à 0 jeton, la session ne peut plus continuer (`contexte_invalide`) : la spec ne traite pas l'élimination (passage à 2 joueurs, nouveau bouton, etc.). Un PATCH ne règle rien : il ne peut pas retirer un joueur, et remettre des tapis positifs inventerait un tapis au joueur éliminé. Contournement actuel : ouvrir une nouvelle session. À trancher : que doit faire l'outil (session qui passe à 2 joueurs ? fin de session ?).
+Questions ouvertes pour l'utilisateur : aucune. L'élimination d'un joueur, laissée ouverte à la tâche 13, est tranchée (le joueur éliminé quitte la table, session terminée si le héros est éliminé ou reste seul ; voir decisions.md, 2026-12-05).
 
 Outillage du poste (2026-11-30, MacBook Apple M2) : rustup et Rust 1.100.1 avec la cible wasm32, dans `~/.cargo/bin` (désormais dans le PATH, voir CLAUDE.md) ; wasm-pack 0.15.1 (`cargo install`) ; Node 26.13, npm 11.20 ; Docker 29 via colima 0.10.3.
 
@@ -199,3 +193,13 @@ Crate `crates/engine-wasm` (`parse_line(ctx_json, line) -> String`, `engine_vers
 4. Créer une session et 3 mains, `restore-test.sh` : `integrity_check: ok`, `hands: 3 = 3` (critère 6).
 5. Boucle des 50 mains puis `docker stats` ; noter la valeur dans le tableau « Mesures » de `docs/deploiement.md` (critère 7, `app` sous 256 MiB).
 6. Saisir 20 mains réelles et remplir `docs/mesures-saisie.md` (critère 8 ; un échec ne bloque pas le jalon).
+
+## Clôture du jalon 1.1 : correctifs de la revue finale
+
+Faits le 2026-12-05 (MacBook Apple M2), après la revue finale de la branche (voir decisions.md pour les arbitrages) :
+- Élimination : un joueur à 0 jeton quitte la table (session à 3 → tête-à-tête), bouton suivant sur le premier siège vivant ; héros éliminé ou joueur seul : session terminée (`SessionView.ended`, `POST` en 409, message à l'écran de saisie). Tests : 5 tests unitaires de `next_state`/`session_end`, 3 tests HTTP (`busted_player_leaves_and_play_goes_heads_up` : main à 3 qui élimine Léa, puis main HU analysée `BbVsJam` à 11,5 bb et PATCH à 2 tapis ; `busted_hero_ends_the_session` : 409, brouillon accepté, correction de la dernière main qui rouvre la session ; `last_player_standing_ends_the_session`).
+- Correction des mains plus anciennes : `↑`/`↓` parcourent les mains tant que la ligne rappelée est intacte, analyse avec `HandView.ctx` (types TS régénérés). Tests : `keys` (1), `HandLine` (3, dont message de session terminée et 422 sans diagnostic), page de saisie (5 : parcours ↑/↓, main à 3 corrigée dans son contexte par `PUT`, brouillon complété, `Ctrl+D`, session terminée), e2e (élimination, main HU analysée, `↑ ↑` puis correction de la main 1).
+- Mineurs : login comparé sans la casse (test `login_comparison_ignores_case`) ; `fmt_bb_fr` ne dit plus « 12 bb : au-delà de 12 bb » (test `beyond_reason_never_reads_twelve`) ; actions de `ci.yml` en `checkout@v7` / `setup-node@v7` ; documentation relue (lignes périmées retirées).
+- Vérifié : `cargo test --workspace --release` (engine 99 verts, 1 ignoré ; server 56 verts), `cargo test --workspace` (debug) vert, `cargo test -p engine --no-default-features` 72 verts, clippy `--workspace --all-targets -D warnings` avec et sans `--features server/ts`, `cargo fmt --check` ; `scripts/build-wasm.sh`, puis dans `web/` : `npm test` 84 verts, `npm run check` 0 erreur, `npm run build`, `npm run e2e` 3 verts.
+
+**Jalon 1.1 : code complet et relu.** Reste, côté utilisateur : pousser `main` (CI et `image.yml`, seule vérification de l'image `linux/amd64`), dérouler les étapes VPS de `docs/deploiement.md` (critères 5 à 7 de la spec § 12), puis la recette chronométrée dans `docs/mesures-saisie.md` (critère 8). Ensuite : jalon 1.2 dans une nouvelle session.

@@ -4,6 +4,8 @@ import type { SessionCtx } from "./SessionCtx";
 
 /**
  * `ctx` est le contexte à passer à `parse_line` pour la prochaine main
- * (`default_button` = bouton suivant). `hands` : du plus récent au plus ancien.
+ * (`default_button` = bouton suivant). `hands` : du plus récent au plus ancien. `ended` : raison
+ * pour laquelle aucune nouvelle main (hors brouillon) n'est acceptée (héros éliminé, un seul
+ * joueur restant), sinon nul.
  */
-export type SessionView = { id: number, name: string, created_at: string, ctx: SessionCtx, stacks_estimated: Array<boolean>, hands: Array<HandSummary>, hand_count: number, flops_3way: number, };
+export type SessionView = { id: number, name: string, created_at: string, ctx: SessionCtx, stacks_estimated: Array<boolean>, hands: Array<HandSummary>, hand_count: number, flops_3way: number, ended: string | null, };

@@ -66,3 +66,35 @@ test('main A : forme canonique et tapis finaux', async ({ page }) => {
 	await expect(page.getByTestId('ribbon')).toContainText(`8${NNBSP}100`);
 	await expect(page.getByTestId('hand-row').first()).toContainText('Pas de référence');
 });
+
+test('élimination, tête-à-tête, puis correction d’une main plus ancienne', async ({ page }) => {
+	await createSession(page, { name: 'Élimination', players: 'Héros, Léa, Marc', stack: '5000', levels: '200/400' });
+	const ribbon = page.getByTestId('ribbon');
+	const field = page.getByLabel('Ligne de saisie');
+	// Héros au bouton fait tapis, Léa paie et perd : la session continue à 2.
+	await page.keyboard.type('b asks a c f ad kd 2c 3h 4s g');
+	await page.keyboard.press('Enter');
+	await expect(ribbon).toContainText('2 joueurs');
+	await expect(ribbon).not.toContainText('Léa');
+	await expect(ribbon).toContainText(`10${NNBSP}400`);
+	// Main suivante en tête-à-tête, analysée (tapis effectif 11,5 bb).
+	await page.keyboard.type('g k9s a c');
+	await page.keyboard.press('Enter');
+	await expect(page.getByTestId('hand-row')).toHaveCount(2);
+	await expect(page.getByTestId('hand-row').first()).toContainText('Approché');
+	// ↑ rappelle la main 2, ↑ encore la main 1 (à 3 joueurs), corrigée puis enregistrée.
+	await page.keyboard.press('ArrowUp');
+	await expect(page.getByText('Modification de la main 2')).toBeVisible();
+	await page.keyboard.press('ArrowUp');
+	await expect(page.getByText('Modification de la main 1')).toBeVisible();
+	await expect(field).toHaveValue('b asks a c f ad kd 2c 3h 4s g');
+	await page.keyboard.press('End');
+	await page.keyboard.press('Backspace');
+	await page.keyboard.type('p');
+	await expect(page.getByText('Contexte de session invalide')).toHaveCount(0);
+	await page.keyboard.press('Enter');
+	await expect(field).toHaveValue('');
+	await expect(page.getByTestId('hand-row').nth(1)).toContainText('4s p');
+	// Pas la dernière main : l'état de session ne bouge pas (spec § 8).
+	await expect(ribbon).toContainText('2 joueurs');
+});

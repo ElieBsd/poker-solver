@@ -1,7 +1,5 @@
 // Édition de la ligne de saisie : fonctions pures, testées sans DOM.
 import type { Diagnostic } from '#lib/types/Diagnostic.ts';
-import type { HandRecord } from '#lib/types/HandRecord.ts';
-import type { SessionCtx } from '#lib/types/SessionCtx.ts';
 
 /**
  * Vrai si la ligne finit sur un nombre que la frappe suivante peut encore prolonger : des
@@ -62,17 +60,3 @@ export function underline(line: string, diagnostics: Diagnostic[]): Segment[] {
 	return segments;
 }
 
-/**
- * Contexte pour modifier une main enregistrée : celui de la main, reconstruit depuis son
- * enregistrement (tapis de départ, niveau joué, bouton), pas l'état courant de la session.
- */
-export function ctxFromRecord(rec: HandRecord): SessionCtx {
-	return {
-		players: rec.players,
-		hero: rec.hero,
-		stacks: rec.start_stacks,
-		levels: [{ sb: rec.sb, bb: rec.bb }],
-		level_index: 0,
-		default_button: rec.button
-	};
-}

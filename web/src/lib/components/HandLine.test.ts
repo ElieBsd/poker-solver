@@ -110,13 +110,39 @@ test('Escape clears, other shortcuts go to the page', async () => {
 	expect(onshortcut).toHaveBeenCalledWith('clear');
 });
 
-test('a busted player: the invalid context is explained', async () => {
-	const { input, submit } = setup({ ...ctxB, stacks: [11600, 0] });
+test('a finished session: its reason replaces the invalid-context error', async () => {
+	const submit = slowSave();
+	const ended = 'Session terminée : il reste un seul joueur.';
+	render(HandLine, { props: { ctx: { ...ctxB, stacks: [11600, 0] }, submit, ended } });
+	expect(screen.getByText(ended)).toBeTruthy();
+	const input = screen.getByRole('textbox') as HTMLInputElement;
 	await type(input, 's k9s a');
-	expect(screen.getByText('Contexte de session invalide')).toBeTruthy();
-	expect(screen.getByText("Marc n'a plus de jetons : la session ne peut pas continuer.")).toBeTruthy();
 	await press(input, 'Enter');
 	expect(submit).not.toHaveBeenCalled();
+	expect(screen.getByText(ended)).toBeTruthy();
+	expect(document.body.textContent).not.toContain('Contexte de session invalide');
+	expect(document.body.textContent).not.toContain('Ligne incomplète');
+});
+
+test('a 422 without diagnostics says nothing is saved', async () => {
+	const submit = vi.fn(async (_input: HandInput) => {
+		throw new ApiFailure(422, { diagnostics: [] });
+	});
+	const { input } = setup(ctxB, submit);
+	await type(input, 's k9s a');
+	await press(input, 'Enter');
+	await waitFor(() => expect(screen.getByText("Ligne incomplète : rien n'est enregistré.")).toBeTruthy());
+	expect(input.value).toBe('s k9s a');
+});
+
+test('browsing a recalled line: ↑ and ↓ go to the page even on a non-empty line', async () => {
+	const onshortcut = vi.fn();
+	render(HandLine, { props: { ctx: ctxB, submit: slowSave(), onshortcut, line: 's k9s a', browsing: true } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	await press(input, 'ArrowUp');
+	expect(onshortcut).toHaveBeenCalledWith('recall');
+	await press(input, 'ArrowDown');
+	expect(onshortcut).toHaveBeenCalledWith('recallNewer');
 });
 
 test('Enter on an incomplete line says nothing is saved', async () => {

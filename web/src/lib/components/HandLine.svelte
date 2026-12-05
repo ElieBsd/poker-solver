@@ -25,9 +25,21 @@
 		onshortcut?: (s: Shortcut) => void;
 		/** Mention affichée devant la ligne (mode modification). */
 		note?: string;
+		/** La ligne est une main rappelée, intacte : `↑`/`↓` changent de main. */
+		browsing?: boolean;
+		/** Session terminée (`SessionView.ended`) : la raison remplace « contexte invalide ». */
+		ended?: string;
 	};
 
-	let { ctx, line = $bindable(''), submit, onshortcut = () => {}, note = '' }: Props = $props();
+	let {
+		ctx,
+		line = $bindable(''),
+		submit,
+		onshortcut = () => {},
+		note = '',
+		browsing = false,
+		ended = ''
+	}: Props = $props();
 
 	let input: HTMLInputElement;
 	let backdrop: HTMLDivElement;
@@ -47,17 +59,19 @@
 	});
 	const result = $derived(parsed.result);
 	const shown = $derived(
-		serverDiagnostics ?? (result ? visibleDiagnostics(line, result.diagnostics, revealAll) : [])
+		(
+			serverDiagnostics ?? (result ? visibleDiagnostics(line, result.diagnostics, revealAll) : [])
+		).filter((d) => !(ended && d.code === 'contexte_invalide'))
 	);
 	const segments = $derived(underline(line, shown));
 	const incomplete = $derived(
-		revealAll && result !== null && !result.can_save && shown.every((d) => d.severity !== 'Error')
-	);
-	// Session dont un joueur n'a plus de jetons : `parse_line` répond « contexte invalide ».
-	const busted = $derived(
-		shown.some((d) => d.code === 'contexte_invalide')
-			? ctx.players.filter((_, i) => ctx.stacks[i] === 0)
-			: []
+		!ended &&
+			((revealAll &&
+				result !== null &&
+				!result.can_save &&
+				shown.every((d) => d.severity !== 'Error')) ||
+				// Refus du serveur sans diagnostic : la ligne lui paraît inachevée.
+				serverDiagnostics?.length === 0)
 	);
 
 	// Toute modification de la ligne (frappe, Échap, rappel par la page) efface l'état de validation.
@@ -137,7 +151,7 @@
 			insert(digit);
 			return;
 		}
-		const shortcut = shortcutFromKey(e, line.trim() === '');
+		const shortcut = shortcutFromKey(e, line.trim() === '', browsing);
 		if (shortcut === null) return;
 		e.preventDefault();
 		if (shortcut === 'save') void save(false);
@@ -177,13 +191,11 @@
 	{#if result && line.trim() !== ''}
 		<div class="canonical mono">{result.canonical}</div>
 	{/if}
-	{#if shown.length > 0 || failure || parsed.error || incomplete}
+	{#if ended || shown.length > 0 || failure || parsed.error || incomplete}
 		<ul class="messages" role="alert">
+			{#if ended}<li class="error">{ended}</li>{/if}
 			{#each shown as d, i (i)}
 				<li class={d.severity === 'Error' ? 'error' : 'warning'}>{d.message}</li>
-			{/each}
-			{#each busted as name (name)}
-				<li class="error">{name} n'a plus de jetons : la session ne peut pas continuer.</li>
 			{/each}
 			{#if incomplete}<li class="warning">Ligne incomplète : rien n'est enregistré.</li>{/if}
 			{#if failure}<li class="error">{failure}</li>{/if}

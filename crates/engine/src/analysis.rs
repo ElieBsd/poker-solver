@@ -96,9 +96,28 @@ pub fn best_actions(evs: &[(&str, f64)]) -> Vec<String> {
 }
 
 /// Montant en bb à une décimale au plus, virgule décimale (« 9 », « 20,8 »), U+2212 pour le moins.
+/// Une valeur non entière que l'arrondi rendrait entière prend les décimales nécessaires
+/// (« 12,03 », jusqu'à six) : « Tapis effectif de 12 bb : au-delà de 12 bb » serait contradictoire.
 pub fn fmt_bb_fr(x: f64) -> String {
-    let s = format!("{:.1}", x.abs());
-    let s = s.strip_suffix(".0").unwrap_or(&s).replace('.', ",");
+    let a = x.abs();
+    let looks_whole = |s: &str| {
+        s.split('.')
+            .nth(1)
+            .is_none_or(|d| d.bytes().all(|b| b == b'0'))
+    };
+    let mut s = format!("{a:.1}");
+    for digits in 2..=6 {
+        if !(looks_whole(&s) && a.fract() != 0.0) {
+            break;
+        }
+        s = format!("{a:.digits$}");
+    }
+    let s = if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        &s
+    };
+    let s = s.replace('.', ",");
     if x < 0.0 && s != "0" {
         format!("\u{2212}{s}")
     } else {
@@ -504,7 +523,25 @@ mod tests {
     fn fmt_bb_fr_one_decimal() {
         assert_eq!(fmt_bb_fr(9.0), "9");
         assert_eq!(fmt_bb_fr(20.75), "20,8");
-        assert_eq!(fmt_bb_fr(12.04), "12");
+        assert_eq!(fmt_bb_fr(-0.5), "\u{2212}0,5");
+        // Une valeur non entière ne s'affiche jamais comme un entier : la raison ne dit pas
+        // « 12 bb : au-delà de 12 bb ».
+        assert_eq!(fmt_bb_fr(12.04), "12,04");
+        assert_eq!(fmt_bb_fr(4810.0 / 400.0), "12,03");
+        assert_eq!(fmt_bb_fr(12.0031), "12,003");
+        assert_eq!(fmt_bb_fr(12.96), "12,96");
+    }
+
+    #[test]
+    fn beyond_reason_never_reads_twelve() {
+        // m4810 à 200/400 : S = 12,025 bb.
+        let mut c = ctx_b();
+        c.stacks = vec![4810, 8000];
+        let d = analyse(&c, "s k9s a");
+        assert_eq!(
+            d[0].reason.as_deref(),
+            Some(format!("Tapis effectif de 12,03 bb : {REASON_BEYOND}").as_str())
+        );
     }
 
     #[test]

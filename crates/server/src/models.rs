@@ -51,7 +51,9 @@ pub struct HandSummary {
 }
 
 /// `ctx` est le contexte à passer à `parse_line` pour la prochaine main
-/// (`default_button` = bouton suivant). `hands` : du plus récent au plus ancien.
+/// (`default_button` = bouton suivant). `hands` : du plus récent au plus ancien. `ended` : raison
+/// pour laquelle aucune nouvelle main (hors brouillon) n'est acceptée (héros éliminé, un seul
+/// joueur restant), sinon nul.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct SessionView {
@@ -64,6 +66,7 @@ pub struct SessionView {
     pub hands: Vec<HandSummary>,
     pub hand_count: u32,
     pub flops_3way: u32,
+    pub ended: Option<String>,
 }
 
 /// Corps de `POST /api/sessions/{id}/hands` et `PUT /api/hands/{id}`.
@@ -76,7 +79,8 @@ pub struct HandInput {
     pub draft: bool,
 }
 
-/// Une main et ses décisions. `prev_id` / `next_id` : mains voisines dans la session, par `seq`.
+/// Une main et ses décisions. `ctx` : contexte de la main (`ctx_json`), celui avec lequel elle se
+/// relit et se modifie. `prev_id` / `next_id` : mains voisines dans la session, par `seq`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct HandView {
@@ -88,6 +92,7 @@ pub struct HandView {
     pub created_at: String,
     pub notation: String,
     pub canonical: String,
+    pub ctx: SessionCtx,
     pub is_draft: bool,
     pub record: Option<HandRecord>,
     pub decisions: Vec<DecisionAnalysis>,

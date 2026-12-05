@@ -45,3 +45,11 @@ test('macOS: Cmd stands for Ctrl; plain letters are not shortcuts', () => {
 	expect(shortcutFromKey(k('Comma', '?'), false)).toBe('help'); // AZERTY : Maj + virgule
 	expect(shortcutFromKey(k('ArrowDown', 'ArrowDown'), true)).toBeNull();
 });
+
+test('while a recalled line is untouched, ↑ goes further back and ↓ comes forward', () => {
+	expect(shortcutFromKey(k('ArrowUp', 'ArrowUp'), false, true)).toBe('recall');
+	expect(shortcutFromKey(k('ArrowDown', 'ArrowDown'), false, true)).toBe('recallNewer');
+	expect(shortcutFromKey(k('ArrowDown', 'ArrowDown'), false, false)).toBeNull();
+	expect(shortcutFromKey(k('ArrowUp', 'ArrowUp', { ctrlKey: true }), false, true)).toBe('levelUp');
+	expect(shortcutFromKey(k('ArrowDown', 'ArrowDown', { ctrlKey: true }), false, true)).toBe('levelDown');
+});

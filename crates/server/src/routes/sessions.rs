@@ -3,6 +3,7 @@ use super::{ApiJson, ApiPath, from_json, internal, invalid, to_json};
 use crate::app::AppState;
 use crate::error::ApiError;
 use crate::models::{HandSummary, NewSession, SessionListItem, SessionPatch, SessionView};
+use crate::session_state::session_end;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -253,6 +254,7 @@ async fn load_view(conn: &mut SqliteConnection, id: i64) -> Result<Option<Sessio
         id,
         name: r.get("name"),
         created_at: r.get("created_at"),
+        ended: session_end(&ctx).map(String::from),
         ctx,
         stacks_estimated,
         hand_count: hands.len() as u32,
