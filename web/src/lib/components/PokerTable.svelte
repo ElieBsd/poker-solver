@@ -16,6 +16,9 @@
 
 	// Main terminée : les tapis finaux disent tout, ni pot central ni pastille « Tapis ».
 	const done = $derived(view.stage === 'done');
+	const sidePots = $derived(
+		view.pots.map((p, i) => `${i === 0 ? 'Pot principal' : 'Pot annexe'} ${fmtChips(p)}`).join(' · ')
+	);
 
 	/** Pile décorative de 1 à 3 jetons, teintes selon l'ordre de grandeur (sans aucun sens). */
 	function chips(bet: number): string[] {
@@ -60,15 +63,15 @@
 					{/if}
 					<!-- Pots annexes et total sur une ligne : la place manque au-dessus des cartes du héros. -->
 					<div class="sub">
-						{#if view.pots.length > 1}
-							<span data-testid="side-pots"
-								>{view.pots
-									.map((p, i) => `${i === 0 ? 'Pot principal' : 'Pot annexe'} ${fmtChips(p)}`)
-									.join(' · ')}</span
-							>
+						{#if view.pots.length > 1 && !compact}
+							<span data-testid="side-pots">{sidePots}</span>
 						{/if}
 						<span data-testid="total">Total {fmtChips(view.total)}</span>
 					</div>
+					<!-- Compacte : pots annexes sur leur propre ligne, la ligne du pot reste courte. -->
+					{#if view.pots.length > 1 && compact}
+						<div class="side-row" data-testid="side-pots">{sidePots}</div>
+					{/if}
 				{/if}
 			</div>
 		</div>
@@ -251,9 +254,6 @@
 		justify-content: center;
 		gap: 16px;
 		margin-top: 3px;
-	}
-	.compact .pot {
-		margin-top: 4px;
 	}
 
 	/* Sièges. */
@@ -532,17 +532,21 @@
 	   bande. Centre en haut (étiquette de street à gauche du board, pot et total sur une ligne),
 	   sièges du haut aux deux extrémités, héros en bas au centre ; cartes à côté des plaques.
 	   Textes sur pastille sombre (contraste ≥ 4,5:1, spec § 3.6). */
+	/* Feutre haut placé (il coupe ce qui dépasse) : board, pot et pots annexes tiennent au-dessus
+	   de la pastille « À parler » du héros (117 px du haut de la table). */
 	.compact .rail {
-		top: 8%;
+		top: 3%;
 		bottom: 8%;
 	}
 	.compact .centre {
-		top: 10px;
+		top: 3px;
 		transform: translateX(-50%);
 	}
+	/* Étiquette ancrée au board (5 emplacements de 34 px, écart 4 px : 186 px), pas au bord du
+	   centre, que les lignes du pot peuvent élargir. */
 	.compact .street {
 		position: absolute;
-		right: calc(100% + 10px);
+		right: calc(50% + 93px + 10px);
 		top: 14px;
 		margin: 0;
 		padding: 1px 8px;
@@ -555,7 +559,7 @@
 	.compact .sub {
 		display: inline-flex;
 		vertical-align: middle;
-		margin-top: 6px;
+		margin-top: 4px;
 		font-size: 0.85rem;
 	}
 	.compact .pot {
@@ -571,6 +575,16 @@
 		border-radius: 999px;
 		background: rgba(0, 0, 0, 0.32);
 		font-size: 0.78rem;
+	}
+	.side-row {
+		width: fit-content;
+		margin: 2px auto 0;
+		padding: 0 10px;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.32);
+		color: rgba(255, 255, 255, 0.85);
+		font-size: 0.72rem;
+		line-height: 1.35;
 	}
 	.compact .seat {
 		display: flex;
@@ -622,6 +636,7 @@
 	.compact .seat.top .tag {
 		left: calc(100% + 8px);
 		right: auto;
+		top: 2px;
 	}
 	.compact .seat.top-right .tag,
 	.compact .seat.bottom .tag {
@@ -630,6 +645,7 @@
 	}
 	.compact .seat.bottom .tag {
 		top: 14px;
+		bottom: auto;
 	}
 	.compact .seat .dealer {
 		top: 26px;

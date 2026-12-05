@@ -320,6 +320,8 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - Rust inchangé : `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build -p engine --no-default-features` verts ; `cargo test --workspace` (debug) 319 passés, 28 ignorés.
 - Contrôle visuel (serveur release en mode dev, `WEB_DIR=web/build`, Chromium 1243, 1 440 × 900, facteur 2) : main A à 3 joueurs aux quatre décisions (préflop, flop, turn, river face à 900), relance du BB face au bouton, tête-à-tête face à une sur-relance (mention et mise du héros, bouton) : rien ne se chevauche dans les 180 px.
 
+Correction de revue (2026-12-05, même machine) : pots annexes sur leur propre ligne en mode compact et étiquette de street ancrée au board (elle passait sous la plaque du siège en haut à gauche avec des pots annexes) ; surcharges compactes rendues indépendantes de la grande table ; tests ajoutés (décision implicite du héros, deuxième décision sur la même street, tapis/passe en tête-à-tête, `←`/`→` qui redessinent la table, pots annexes sur leur ligne). `npm test` 180 passés, `npm run check` 0 erreur, `npm run e2e` 12 passés ; contrôle visuel du cas de la revue (piles 10 000 / 10 000 / 3 000, `g asjd 500 a 6000 c / kh7s2d 1500 c / 9s x x / jc x x g`, décision du flop) à 1 280 × 800 et 1 440 × 900, et du tête-à-tête : rien ne se chevauche (pots annexes à 6 px au-dessus de la pastille « À parler »).
+
 Reste : tâches 3 et 4 ; puis la recette manuelle du § 8.4 (utilisateur).
 
 ## Jalon 1.1 « Tapis courts » (clos)

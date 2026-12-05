@@ -43,6 +43,18 @@ test('side pots are shown when there is more than one', () => {
 	);
 });
 
+test('compact: side pots on their own row, the pot and total row stays short', () => {
+	const view = viewOf('b asjd a c c');
+	const { unmount } = render(PokerTable, { props: { view, compact: true, readonly: true } });
+	const side = screen.getByTestId('side-pots');
+	expect(side.textContent).toBe(`Pot principal 12${N}450 · Pot annexe 4${N}500`);
+	expect(side.closest('.sub')).toBeNull();
+	expect(side.classList.contains('side-row')).toBe(true);
+	unmount();
+	render(PokerTable, { props: { view } });
+	expect(screen.getByTestId('side-pots').closest('.sub')).not.toBeNull();
+});
+
 test('empty line: blinds in front of the blinds, no central pot, nobody to act', () => {
 	render(PokerTable, { props: { view: viewOf('') } });
 	expect(screen.getByTestId('bet-1').textContent).toContain('100');

@@ -171,6 +171,34 @@ describe('decisionView', () => {
 		const shown = parseLine(ctxA, 'b asjd 450 c c / kh7s2d x x x / 9s x x x / jc x x x v qhqd g');
 		expect(decisionView(shown.record!, shown.canonical, 3)!.seats[1].cards).toBe('backs');
 	});
+	test('second decision on the same street, and the same spot when it is an implicit fold', () => {
+		// Héros relance, Léa paie, Marc sur-relance : le héros reparle au préflop. `b asjd 450 c
+		// 1500` le fait passer par complétion (action implicite), `… c c` le fait payer.
+		const played = parseLine(ctxA, 'b asjd 450 c 1500 c c');
+		const v = decisionView(played.record!, played.canonical, 1)!;
+		expect(v.seats.map((s) => s.bet)).toEqual([450, 450, 1500]);
+		expect(v.seats.map((s) => s.lastAction)).toEqual(['Relance', 'Paie', 'Relance']);
+		expect(v.seats.filter((s) => s.toAct).map((s) => s.seat)).toEqual([0]);
+		expect(v.seats.some((s) => s.folded)).toBe(false);
+		expect([v.pot, v.total, v.seats[0].stack]).toEqual([null, 2400, 5950]);
+		const implicit = parseLine(ctxA, 'b asjd 450 c 1500');
+		expect(implicit.record!.streets[0].actions[3]).toMatchObject({ seat: 0, implicit: true });
+		expect(decisionView(implicit.record!, implicit.canonical, 1)).toEqual(v);
+		expect(decisionView(implicit.record!, implicit.canonical, 2)).toBeNull();
+	});
+	test('heads-up push/fold: the SB jams, the BB faces the jam', () => {
+		const jam = parseLine(ctxB, 's k9s a');
+		const sb = decisionView(jam.record!, jam.canonical, 0)!;
+		expect(sb.seats.map((s) => s.position)).toEqual(['SB', 'BB']);
+		expect(sb.seats.map((s) => s.bet)).toEqual([200, 400]);
+		expect([sb.pot, sb.total, sb.seats[0].stack, sb.seats[0].toAct]).toEqual([null, 600, 3400, true]);
+		expect(sb.seats[1].cards).toBe('backs');
+		const call = parseLine(ctxB, 'g k9s a c');
+		const bb = decisionView(call.record!, call.canonical, 0)!;
+		expect(bb.seats.map((s) => s.bet)).toEqual([400, 8000]);
+		expect([bb.seats[1].lastAction, bb.seats[1].allIn, bb.seats[0].stack]).toEqual(['Tapis', true, 3200]);
+		expect(bb.seats[0].toAct).toBe(true);
+	});
 });
 
 describe('parseOrError', () => {

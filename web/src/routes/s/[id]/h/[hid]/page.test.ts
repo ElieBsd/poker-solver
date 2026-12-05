@@ -239,6 +239,25 @@ test('compact table shows the spot just before each decision', async () => {
 	expect(table().querySelectorAll('button')).toHaveLength(0);
 });
 
+test('← / → redraw the compact table for the decision shown', async () => {
+	const data = { hand: handAPlayed(), session: session(2), solution: null, nodes: [null, null, null, null] };
+	render(Page, { props: { data } });
+	const board = () => [...screen.getByTestId('board').querySelectorAll('.card.face')].length;
+	await key('ArrowRight');
+	await key('ArrowRight');
+	expect(screen.getByText(/décision 3\/4 · Turn/)).toBeTruthy();
+	expect(screen.getByTestId('pot').textContent).toBe(`Pot 1${NNBSP}700 · 8,5 bb`);
+	expect(board()).toBe(4);
+	expect(screen.queryByTestId('bet-2')).toBeNull();
+	await key('ArrowLeft');
+	expect(screen.getByTestId('pot').textContent).toBe(`Pot 1${NNBSP}000 · 5 bb`);
+	expect(board()).toBe(3);
+	await key('ArrowLeft');
+	expect(screen.queryByTestId('pot')).toBeNull();
+	expect(board()).toBe(0);
+	expect(screen.getByTestId('bet-2').textContent).toContain('200');
+});
+
 test('main sans décision du héros, brouillon', () => {
 	const { unmount } = render(Page, {
 		props: { data: { hand: handB({ decisions: [] }), session: session(2), solution: null, nodes: [] } }
