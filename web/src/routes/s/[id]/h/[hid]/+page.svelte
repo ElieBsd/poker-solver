@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import Badge from '#lib/components/Badge.svelte';
 	import EvTable from '#lib/components/EvTable.svelte';
+	import PokerTable from '#lib/components/PokerTable.svelte';
 	import RangeGrid from '#lib/components/RangeGrid.svelte';
 	import { STREET_LABEL, cardText, positionLabel, reviewLines } from '#lib/describe.ts';
 	import { fmtBbFixed, fmtChips } from '#lib/format.ts';
@@ -18,6 +19,7 @@
 		verdictText,
 		type Grid
 	} from '#lib/result.ts';
+	import { decisionView } from '#lib/table.ts';
 
 	let { data } = $props();
 
@@ -65,6 +67,10 @@
 			: ''
 	);
 	const review = $derived(record ? reviewLines(record) : []);
+	/** Table compacte : la situation juste avant la décision affichée (spec interface table § 6). */
+	const spot = $derived(
+		record && decision ? decisionView(record, hand.canonical, decision.idx) : null
+	);
 	const where = $derived(
 		decision
 			? `Main ${hand.seq}/${total} · décision ${index + 1}/${hand.decisions.length} · ${STREET_LABEL[decision.street]}`
@@ -145,6 +151,10 @@
 		{#if record}<span class="level">niveau {fmtChips(record.sb)}/{fmtChips(record.bb)}</span>{/if}
 	</header>
 
+	{#if spot}
+		<div class="spot"><PokerTable view={spot} compact readonly /></div>
+	{/if}
+
 	{#if heroLine}<p class="hero-line">{heroLine}</p>{/if}
 	<p class="canonical mono">{hand.canonical}</p>
 
@@ -217,6 +227,9 @@
 	.level {
 		margin-left: auto;
 		color: var(--muted);
+	}
+	.spot {
+		margin: 0.6rem 0 0.4rem;
 	}
 	.hero-line {
 		margin: 0.25rem 0 0;

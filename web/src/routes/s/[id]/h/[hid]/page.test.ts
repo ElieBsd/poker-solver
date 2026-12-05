@@ -191,6 +191,54 @@ test('main A : la raison à la place du coup, relecture complète, pas de grille
 	expect(screen.getByText(/décision 1\/3 · Préflop/)).toBeTruthy();
 });
 
+// Main A jouée : quatre décisions du héros (préflop 450, flop 350, turn check, river paie).
+function handAPlayed(): HandView {
+	const line = 'basjd450fckh7s2dx350c9sxxjc900cg';
+	const parsed = parseLine(ctxA, line);
+	const streets: DecisionAnalysis['street'][] = ['Preflop', 'Flop', 'Turn', 'River'];
+	const decision = (idx: number): DecisionAnalysis => ({
+		idx,
+		street: streets[idx],
+		seat: 0,
+		played: ['raise', 'bet', 'check', 'call'][idx],
+		node: null,
+		stack_bb: null,
+		sb_post_bb: null,
+		hero_class: 'AJo',
+		actions: [],
+		best: [],
+		ev_loss_bb: null,
+		quality: 'NoReference',
+		reason: 'Main à 3 joueurs : analyse prévue en V2.',
+		note: null,
+		exploitability_bb: null,
+		details: [],
+		stability_bb: null,
+		tree_path: null
+	});
+	return handB({
+		notation: line,
+		canonical: parsed.canonical,
+		ctx: ctxA,
+		record: parsed.record,
+		decisions: [0, 1, 2, 3].map(decision)
+	});
+}
+
+test('compact table shows the spot just before each decision', async () => {
+	const data = { hand: handAPlayed(), session: session(2), solution: null, nodes: [null, null, null, null] };
+	render(Page, { props: { data } });
+	const table = () => screen.getByTestId('poker-table');
+	expect(table().textContent).toContain('À parler');
+	expect(screen.getByTestId('bet-2').textContent).toContain('200');
+	await fireEvent.keyDown(window, { key: 'ArrowRight' });
+	expect(screen.getByTestId('pot').textContent).toBe(`Pot 1${NNBSP}000 · 5 bb`);
+	await fireEvent.keyDown(window, { key: 'ArrowRight' });
+	await fireEvent.keyDown(window, { key: 'ArrowRight' });
+	expect(screen.getByTestId('bet-2').textContent).toContain('900');
+	expect(table().querySelectorAll('button')).toHaveLength(0);
+});
+
 test('main sans décision du héros, brouillon', () => {
 	const { unmount } = render(Page, {
 		props: { data: { hand: handB({ decisions: [] }), session: session(2), solution: null, nodes: [] } }

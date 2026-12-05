@@ -249,7 +249,32 @@ export function tableView(
 	}
 	const pending = pendingCards(line, result.expect);
 	if (!result.record) return contextView(ctx, pending, beforeError);
-	return recordView(result.record, result.expect, result.canonical, pending, beforeError);
+	return recordView(result.record, stepOf(result.expect), result.canonical, pending, beforeError);
+}
+
+/**
+ * Table de l'écran de résultat (spec interface table § 6) : situation juste avant la `idx`-ième
+ * action du héros dans `record` (toutes streets, actions implicites comptées : l'ordre de
+ * `engine::analysis`, donc `DecisionAnalysis.idx`). Héros à parler, cartes adverses toujours en
+ * dos (même montrées à l'abattage). `null` si le héros a moins de `idx + 1` actions.
+ */
+export function decisionView(record: HandRecord, canonical: string, idx: number): TableView | null {
+	let seen = 0;
+	for (const [i, street] of record.streets.entries()) {
+		for (const [j, a] of street.actions.entries()) {
+			if (a.seat !== record.hero || seen++ < idx) continue;
+			const cut: HandRecord = {
+				...record,
+				streets: [...record.streets.slice(0, i), { ...street, actions: street.actions.slice(0, j) }],
+				villain_cards: [],
+				outcome: null,
+				final_stacks: null
+			};
+			const step: Step = { stage: 'action', toAct: record.hero, boardStreet: null };
+			return recordView(cut, step, canonical, [], false);
+		}
+	}
+	return null;
 }
 
 /** Avant les cartes du héros : joueurs, tapis et bouton de la session, blindes posées. */
@@ -297,11 +322,15 @@ function contextView(ctx: SessionCtx, pending: string[], beforeError: boolean): 
 	};
 }
 
-function stageOf(expect: Expect): TableView['stage'] {
-	if (expect === 'HeroCards') return 'cards';
-	if (expect === 'Outcome') return 'showdown';
-	if (expect === 'Done') return 'done';
-	return 'Board' in expect ? 'board' : 'action';
+/** Ce que la table montre de l'attente : stade, siège à parler, street dont on attend le board. */
+type Step = { stage: TableView['stage']; toAct: number | null; boardStreet: Street | null };
+
+function stepOf(expect: Expect): Step {
+	if (expect === 'HeroCards') return { stage: 'cards', toAct: null, boardStreet: null };
+	if (expect === 'Outcome') return { stage: 'showdown', toAct: null, boardStreet: null };
+	if (expect === 'Done') return { stage: 'done', toAct: null, boardStreet: null };
+	if ('Board' in expect) return { stage: 'board', toAct: null, boardStreet: expect.Board.street };
+	return { stage: 'action', toAct: expect.Action.seat, boardStreet: null };
 }
 
 function actionLabel(action: Action, currentBet: number): LastAction {
@@ -324,13 +353,13 @@ const BOARD_TARGET: Record<Street, number> = { Preflop: 0, Flop: 3, Turn: 4, Riv
 
 function recordView(
 	rec: HandRecord,
-	expect: Expect,
+	step: Step,
 	canonical: string,
 	pending: string[],
 	beforeError: boolean
 ): TableView {
 	const n = rec.players.length;
-	const stage = stageOf(expect);
+	const { stage, boardStreet } = step;
 	const lastClosed = stage === 'board' || stage === 'showdown' || stage === 'done';
 	const posted = blinds(n, rec.button, rec.sb, rec.bb, rec.start_stacks);
 
@@ -403,7 +432,7 @@ function recordView(
 			lastAction: folded[seat] ? 'Passe' : last[seat],
 			folded: folded[seat],
 			allIn: stack === 0,
-			toAct: typeof expect === 'object' && 'Action' in expect && expect.Action.seat === seat,
+			toAct: step.toAct === seat,
 			hero,
 			dealer: seat === rec.button,
 			cards,
@@ -417,15 +446,9 @@ function recordView(
 		seats,
 		bb: rec.bb,
 		stage,
-		streetLabel:
-			typeof expect === 'object' && 'Board' in expect
-				? STREET_LABEL[expect.Board.street]
-				: STREET_LABEL[current.street],
+		streetLabel: STREET_LABEL[boardStreet ?? current.street],
 		board,
-		boardTarget:
-			typeof expect === 'object' && 'Board' in expect
-				? BOARD_TARGET[expect.Board.street]
-				: known.length,
+		boardTarget: boardStreet ? BOARD_TARGET[boardStreet] : known.length,
 		pot,
 		total,
 		pots: potsBySize.length > 1 ? potsBySize : [],

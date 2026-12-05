@@ -284,7 +284,7 @@ Spec `docs/superpowers/specs/2026-12-05-interface-table-design.md` (approuvée l
 | 2 | Table et disposition | Faite, revue approuvée |
 | 3 | Zone de commande | À faire |
 | 4 | Bouts en bout, mesure, documentation | À faire |
-| 5 | Table compacte du résultat | À faire |
+| 5 | Table compacte du résultat | Faite, revue en attente |
 
 ### Tâche 1 : faite, revue approuvée
 
@@ -309,6 +309,18 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - Contrôle visuel (serveur release en mode dev, `WEB_DIR=web/build`, Chromium 1243 par Playwright, facteur 2) à 1 440 × 900 et 1 280 × 800, mains A à 3 joueurs (flop, tapis à trois avec pots annexes) et en tête-à-tête : rien ne se chevauche ; à 1 280 × 800 la ligne, la forme canonique et le guide tiennent sans défilement (bas du guide à 687 px), pas de défilement horizontal.
 
 Reste : tâches 3 à 5.
+
+### Tâche 5 : faite, revue en attente
+
+Fait (front seulement) : `decisionView(record, canonical, idx)` dans `table.ts` (record coupé juste avant la `idx`-ième action du héros, construit par le même `recordView` que `tableView`, qui reçoit désormais l'attente sous forme d'étape `Step` au lieu d'un `Expect`) ; écran de résultat : table compacte en lecture seule sous l'entête, pour la décision affichée (`←`/`→`) ; mode `compact` de `PokerTable` terminé (règles sous `.compact` seulement, rendu normal inchangé).
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- Rouge d'abord : `npx vitest run src/lib/table.test.ts "src/routes/s/[id]/h/[hid]/page.test.ts"` → 3 tests `decisionView` en échec (`decisionView is not a function`), `poker-table` introuvable sur la page (1 test).
+- Vert : `npm test` 176 passés (14 fichiers), sortie sans avertissement ; `npm run check` 0 erreur, 0 avertissement ; `npm run build` vert ; `npm run build && PLAYWRIGHT_CHROMIUM_PATH=… npm run e2e` → 12 passés sans modification des parcours (53 s). Tests existants de l'écran de résultat inchangés.
+- Rust inchangé : `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build -p engine --no-default-features` verts ; `cargo test --workspace` (debug) 319 passés, 28 ignorés.
+- Contrôle visuel (serveur release en mode dev, `WEB_DIR=web/build`, Chromium 1243, 1 440 × 900, facteur 2) : main A à 3 joueurs aux quatre décisions (préflop, flop, turn, river face à 900), relance du BB face au bouton, tête-à-tête face à une sur-relance (mention et mise du héros, bouton) : rien ne se chevauche dans les 180 px.
+
+Reste : tâches 3 et 4 ; puis la recette manuelle du § 8.4 (utilisateur).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

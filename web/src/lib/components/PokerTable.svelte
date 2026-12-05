@@ -528,6 +528,145 @@
 		}
 	}
 
+	/* Table compacte de l'écran de résultat (180 px de haut, spec § 6) : tout en une rangée par
+	   bande. Centre en haut (étiquette de street à gauche du board, pot et total sur une ligne),
+	   sièges du haut aux deux extrémités, héros en bas au centre ; cartes à côté des plaques.
+	   Textes sur pastille sombre (contraste ≥ 4,5:1, spec § 3.6). */
+	.compact .rail {
+		top: 8%;
+		bottom: 8%;
+	}
+	.compact .centre {
+		top: 10px;
+		transform: translateX(-50%);
+	}
+	.compact .street {
+		position: absolute;
+		right: calc(100% + 10px);
+		top: 14px;
+		margin: 0;
+		padding: 1px 8px;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.45);
+		color: #d6dae0;
+		font-size: 0.68rem;
+	}
+	.compact .pot,
+	.compact .sub {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-top: 6px;
+		font-size: 0.85rem;
+	}
+	.compact .pot {
+		padding: 1px 12px;
+	}
+	.compact .pot .bb,
+	.compact .sub {
+		color: rgba(255, 255, 255, 0.85);
+	}
+	.compact .sub {
+		margin-left: 8px;
+		padding: 2px 10px;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.32);
+		font-size: 0.78rem;
+	}
+	.compact .seat {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		width: auto;
+	}
+	.compact .seat .cards {
+		position: static;
+		margin: 0;
+		gap: 3px;
+	}
+	.compact .seat.hero .cards > :global(*) {
+		transform: none;
+	}
+	.compact .plate {
+		width: 150px;
+		padding: 3px 8px 4px;
+	}
+	.compact .who {
+		font-size: 0.85rem;
+	}
+	.compact .stack {
+		font-size: 0.92rem;
+		line-height: 1.3;
+	}
+	.compact .seat.top-left,
+	.compact .seat.top {
+		left: 2%;
+		top: 6px;
+		transform: none;
+	}
+	.compact .seat.top-right {
+		right: 2%;
+		top: 6px;
+		flex-direction: row-reverse;
+	}
+	.compact .seat.bottom {
+		bottom: 4px;
+	}
+	.compact .tag {
+		position: absolute;
+		top: 2px;
+		bottom: auto;
+		margin: 0;
+		white-space: nowrap;
+	}
+	.compact .seat.top-left .tag,
+	.compact .seat.top .tag {
+		left: calc(100% + 8px);
+		right: auto;
+	}
+	.compact .seat.top-right .tag,
+	.compact .seat.bottom .tag {
+		right: calc(100% + 8px);
+		left: auto;
+	}
+	.compact .seat.bottom .tag {
+		top: 14px;
+	}
+	.compact .seat .dealer {
+		top: 26px;
+		bottom: auto;
+	}
+	.compact .seat.top-left .dealer,
+	.compact .seat.top .dealer,
+	.compact .seat.bottom .dealer {
+		left: calc(100% + 8px);
+		right: auto;
+	}
+	.compact .seat.bottom .dealer {
+		top: 14px;
+	}
+	.compact .seat.top-right .dealer {
+		right: calc(100% + 8px);
+		left: auto;
+	}
+	.compact .bet.top-left,
+	.compact .bet.top {
+		left: 9%;
+		right: auto;
+		top: 62%;
+	}
+	.compact .bet.top-right {
+		right: 9%;
+		top: 62%;
+	}
+	.compact .bet.bottom {
+		left: calc(50% + 160px);
+		right: auto;
+		bottom: 18px;
+	}
+	.compact .amount {
+		font-size: 0.8rem;
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.seat {
 			transition: none;

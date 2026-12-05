@@ -3,6 +3,7 @@ import { parseLine, parseOrError } from './engine';
 import {
 	assumedSuits,
 	cardName,
+	decisionView,
 	heroPosition,
 	pendingCards,
 	pickState,
@@ -12,6 +13,7 @@ import {
 	tableView
 } from './table';
 import { ctxA, ctxB, loadEngine } from './test-utils';
+import type { ParseResult } from './types/ParseResult';
 import type { SessionCtx } from './types/SessionCtx';
 
 beforeAll(loadEngine);
@@ -135,6 +137,39 @@ describe('tableView', () => {
 		const ctx = { ...ctxB, players: ['Héros'], stacks: [11600] };
 		expect(tableView(ctx, '', parseLine(ctx, ''))).toBeNull();
 		expect(tableView(ctxA, 'x', null)).toBeNull();
+	});
+});
+
+describe('decisionView', () => {
+	// Main A jouée, héros : préflop 450, flop 350, turn check, river paie. Analysée une fois le
+	// module chargé (le `beforeAll` du fichier passe avant celui-ci).
+	let handA: ParseResult;
+	beforeAll(() => {
+		handA = parseLine(ctxA, 'basjd450fckh7s2dx350c9sxxjc900cg');
+	});
+	test('decision view: preflop, before the hero opens', () => {
+		const v = decisionView(handA.record!, handA.canonical, 0)!;
+		expect(v.seats.map((s) => s.bet)).toEqual([0, 100, 200]);
+		expect([v.pot, v.total, v.seats[0].toAct, v.seats[0].stack]).toEqual([null, 300, true, 6400]);
+		expect([v.seats[1].cards, v.seats[2].cards]).toEqual(['backs', 'backs']);
+	});
+	test('decision view: flop, Marc has checked', () => {
+		const v = decisionView(handA.record!, handA.canonical, 1)!;
+		expect(v.board.map((c) => c?.card ?? null)).toEqual(['Kh', '7s', '2d', null, null]);
+		expect([v.pot, v.seats[2].lastAction, v.seats[1].folded, v.seats[0].stack]).toEqual([
+			1000,
+			'Check',
+			true,
+			5950
+		]);
+	});
+	test('decision view: river, facing 900; shown cards stay hidden', () => {
+		const v = decisionView(handA.record!, handA.canonical, 3)!;
+		expect([v.seats[2].bet, v.pot, v.total]).toEqual([900, 1700, 2600]);
+		expect(v.centre).toBeNull();
+		expect(decisionView(handA.record!, handA.canonical, 4)).toBeNull();
+		const shown = parseLine(ctxA, 'b asjd 450 c c / kh7s2d x x x / 9s x x x / jc x x x v qhqd g');
+		expect(decisionView(shown.record!, shown.canonical, 3)!.seats[1].cards).toBe('backs');
 	});
 });
 
