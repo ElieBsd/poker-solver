@@ -82,21 +82,19 @@ pub fn prepare_solutions_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Remet en file les jobs dont le bail a expiré (échec définitif à la cinquième tentative).
-/// Renvoie le nombre de jobs touchés.
+/// Remet en file les jobs dont le bail a expiré (échec définitif à la cinquième tentative), en
+/// gardant leur dernier détenteur (`take_back`). Renvoie le nombre de jobs touchés.
 pub async fn requeue_expired(conn: &mut SqliteConnection) -> sqlx::Result<u64> {
     let r = sqlx::query(concat!(
         "UPDATE jobs SET \
            state = CASE WHEN attempts >= ? THEN 'failed' ELSE 'queued' END, \
            error = CASE WHEN attempts >= ? THEN 'Bail expiré à la cinquième tentative.' \
                    ELSE error END, \
-           worker = CASE WHEN attempts >= ? THEN worker ELSE NULL END, \
            lease_until = NULL, updated_at = ",
         now!(),
         " WHERE state = 'running' AND lease_until < ",
         now!()
     ))
-    .bind(MAX_ATTEMPTS)
     .bind(MAX_ATTEMPTS)
     .bind(MAX_ATTEMPTS)
     .execute(&mut *conn)
@@ -200,12 +198,63 @@ pub async fn try_claim(
     }))
 }
 
-/// État d'un job et ouvrier qui le détient.
+/// Rend à son dernier détenteur un job remis en file à l'expiration de son bail et que personne
+/// n'a repris (ouvrier en veille) : en cours, nouveau bail, tentatives inchangées. Renvoie `true`
+/// si le job a été repris.
+pub async fn take_back(
+    conn: &mut SqliteConnection,
+    id: i64,
+    worker: &str,
+    lease_s: f64,
+) -> sqlx::Result<bool> {
+    let r = sqlx::query(concat!(
+        "UPDATE jobs SET state = 'running', lease_until = ",
+        lease_until!(),
+        ", heartbeat_at = ",
+        now!(),
+        ", updated_at = ",
+        now!(),
+        " WHERE id = ? AND state = 'queued' AND worker = ?"
+    ))
+    .bind(lease_modifier(lease_s))
+    .bind(id)
+    .bind(worker)
+    .execute(&mut *conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// Termine le job de clé `key` avec une solution téléversée par `uploader` : en file, échoué,
+/// annulé, ou en cours chez un autre ouvrier (qui l'apprend à son heartbeat). Un job en cours chez
+/// `uploader` lui reste (il enverra `complete`). Renvoie le nombre de jobs terminés.
+pub async fn settle_with_solution(
+    conn: &mut SqliteConnection,
+    key: &str,
+    solution_id: i64,
+    uploader: &str,
+) -> sqlx::Result<u64> {
+    let r = sqlx::query(concat!(
+        "UPDATE jobs SET state = 'done', solution_id = ?, lease_until = NULL, error = NULL, \
+           updated_at = ",
+        now!(),
+        " WHERE key = ? AND (state IN ('queued', 'failed', 'cancelled') \
+           OR (state = 'running' AND worker <> ?))"
+    ))
+    .bind(solution_id)
+    .bind(key)
+    .bind(uploader)
+    .execute(&mut *conn)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+/// État d'un job et ouvrier qui le détient (ou l'a détenu en dernier).
 pub struct Holding {
     pub key: String,
     pub kind: String,
     pub state: JobState,
     pub worker: Option<String>,
+    pub solution_id: Option<i64>,
 }
 
 impl Holding {
@@ -216,7 +265,7 @@ impl Holding {
 }
 
 pub async fn holding(conn: &mut SqliteConnection, id: i64) -> sqlx::Result<Option<Holding>> {
-    let row = sqlx::query("SELECT key, kind, state, worker FROM jobs WHERE id = ?")
+    let row = sqlx::query("SELECT key, kind, state, worker, solution_id FROM jobs WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *conn)
         .await?;
@@ -226,6 +275,7 @@ pub async fn holding(conn: &mut SqliteConnection, id: i64) -> sqlx::Result<Optio
             kind: r.get("kind"),
             state: parse_state(r.get("state"))?,
             worker: r.get("worker"),
+            solution_id: r.get("solution_id"),
         })
     })
     .transpose()

@@ -14,8 +14,8 @@ use sqlx::SqliteConnection;
 
 /// Crée les jobs manquants et renvoie ceux créés ou remis en file (liste vide : rien à faire).
 /// `preflop` : une clé `preflop:{solver_key}:{profondeur}` par profondeur (les 46 par défaut) ;
-/// une profondeur déjà calculée ou un job en file, en cours ou fini est ignoré ; un job `failed`
-/// ou `cancelled` repart de zéro. `selftest` : un seul en file ou en cours à la fois.
+/// une profondeur déjà calculée (avant tout) ou un job en file, en cours ou fini est ignoré ; un
+/// job `failed` ou `cancelled` repart de zéro. `selftest` : un seul en file ou en cours à la fois.
 pub async fn create(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<NewJobs>,
@@ -57,13 +57,16 @@ async fn create_preflop(state: &AppState, depths: Vec<f64>) -> Result<Vec<i64>, 
     let mut ids = Vec::new();
     for (depth, ram) in planned {
         let key = preflop_key(&state.solver_key, depth);
+        // Profondeur déjà calculée : ni création ni remise en file.
+        if computed(&mut tx, &state.solver_key, depth).await? {
+            continue;
+        }
         let id = match jobs::find_by_key(&mut tx, &key).await.map_err(internal)? {
             Some((id, JobState::Failed | JobState::Cancelled)) => {
                 jobs::requeue(&mut tx, id).await.map_err(internal)?;
                 Some(id)
             }
             Some(_) => None,
-            None if computed(&mut tx, &state.solver_key, depth).await? => None,
             None => {
                 let spec = to_json(&jobs::library_spec(depth))?;
                 let id = jobs::insert_job(&mut tx, &key, "preflop", PRIORITY_LIBRARY, &spec, ram)

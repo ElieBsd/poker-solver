@@ -244,8 +244,9 @@ impl PreflopSolution {
         Ok(())
     }
 
-    /// Fréquences uniformes, EV nulles, atteinte 1 : tests et développement.
-    pub fn uniform(depth_bb: f64, tree: &TreeConfig, solver_key: &str) -> Self {
+    /// Fréquences uniformes, EV nulles, atteinte 1 : tests et développement. En-tête cohérent
+    /// (`solver_key` tirée de `abstraction_id` et de l'arbre : passe `validate` entre 5 et 150 bb).
+    pub fn uniform(depth_bb: f64, tree: &TreeConfig, abstraction_id: &str) -> Self {
         let pf = PreflopTree::build(depth_bb, tree);
         let nodes = pf
             .nodes
@@ -275,7 +276,7 @@ impl PreflopSolution {
         PreflopSolution {
             header: SolutionHeader {
                 format: FORMAT,
-                solver_key: solver_key.to_string(),
+                solver_key: solver_key(abstraction_id, tree),
                 depth_bb,
                 sb_post_bb: 0.5,
                 tree: tree.clone(),
@@ -283,7 +284,7 @@ impl PreflopSolution {
                 duration_s: 0.0,
                 stability: Stability::UNKNOWN,
                 worker: "uniform".into(),
-                abstraction_id: "none".into(),
+                abstraction_id: abstraction_id.into(),
                 seed: 0,
             },
             nodes,
@@ -310,7 +311,7 @@ mod tests {
     #[test]
     fn encode_decode_round_trip() {
         let v1 = TreeConfig::v1();
-        let mut s = PreflopSolution::uniform(150.0, &v1, &solver_key("trivial", &v1));
+        let mut s = PreflopSolution::uniform(150.0, &v1, "trivial");
         // Valeurs non triviales, dont une non finie dans les tableaux (bit à bit).
         for (i, n) in s.nodes.iter_mut().enumerate() {
             for (j, x) in n.ev.iter_mut().enumerate() {
@@ -351,7 +352,7 @@ mod tests {
     #[test]
     fn unknown_stability_survives_json() {
         let v1 = TreeConfig::jam_fold();
-        let s = PreflopSolution::uniform(10.0, &v1, "k");
+        let s = PreflopSolution::uniform(10.0, &v1, "trivial");
         assert_eq!(s.header.stability, Stability::UNKNOWN);
         let back = PreflopSolution::decode(&s.encode()).unwrap();
         assert_eq!(back.header.stability, Stability::UNKNOWN);
@@ -378,11 +379,7 @@ mod tests {
     #[test]
     fn header_semantics_are_checked() {
         let v1 = TreeConfig::v1();
-        let good = |depth: f64| {
-            let mut s = PreflopSolution::uniform(depth, &v1, &solver_key("trivial", &v1));
-            s.header.abstraction_id = "trivial".into();
-            s
-        };
+        let good = |depth: f64| PreflopSolution::uniform(depth, &v1, "trivial");
         for depth in [5.0, 27.5, 150.0] {
             assert_eq!(good(depth).validate(), Ok(()), "{depth}");
         }

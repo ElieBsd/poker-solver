@@ -1,5 +1,8 @@
 use std::path::PathBuf;
 
+/// Plafond de `LEASE_S` et `CLAIM_WAIT_S` (un jour).
+pub const MAX_SECONDS: f64 = 86_400.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthMode {
     Tailscale,
@@ -53,11 +56,15 @@ impl Config {
             }
             None => PathBuf::from("/data/solutions"),
         };
-        let seconds = |k: &str, d: f64, min_exclusive: bool| -> Result<f64, String> {
+        // Bornes : `Duration::from_secs_f64` ne panique jamais dans un handler et l'intervalle
+        // SQL du bail reste lisible (millisecondes).
+        let seconds = |k: &str, d: f64, min: f64| -> Result<f64, String> {
             let Some(v) = get(k) else { return Ok(d) };
             match v.trim().parse::<f64>() {
-                Ok(x) if x.is_finite() && (x > 0.0 || (!min_exclusive && x == 0.0)) => Ok(x),
-                _ => Err(format!("{k} : nombre de secondes invalide ({v})")),
+                Ok(x) if (min..=MAX_SECONDS).contains(&x) => Ok(x),
+                _ => Err(format!(
+                    "{k} : nombre de secondes entre {min} et {MAX_SECONDS} attendu ({v})"
+                )),
             }
         };
         Ok(Config {
@@ -72,8 +79,8 @@ impl Config {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| engine::abstraction::AbstractionConfig::expected_id().into()),
-            lease_s: seconds("LEASE_S", 120.0, true)?,
-            claim_wait_s: seconds("CLAIM_WAIT_S", 30.0, false)?,
+            lease_s: seconds("LEASE_S", 120.0, 1.0)?,
+            claim_wait_s: seconds("CLAIM_WAIT_S", 30.0, 0.0)?,
         })
     }
 }
@@ -164,9 +171,13 @@ mod tests {
             ("WORKER_TOKENS", ":jeton"),
             ("WORKER_TOKENS", "mac:a,mac:b"),
             ("LEASE_S", "0"),
+            ("LEASE_S", "0.5"),
+            ("LEASE_S", "86401"),
             ("LEASE_S", "abc"),
+            ("LEASE_S", "NaN"),
             ("CLAIM_WAIT_S", "-1"),
             ("CLAIM_WAIT_S", "inf"),
+            ("CLAIM_WAIT_S", "86401"),
         ] {
             let r = Config::from_lookup(|key| (key == k).then(|| v.to_string()));
             assert!(r.is_err(), "{k}={v}");

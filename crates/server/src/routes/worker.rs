@@ -7,8 +7,8 @@ use crate::app::AppState;
 use crate::error::ApiError;
 use crate::jobs::{self, NewSolution, preflop_key};
 use crate::models::{
-    ClaimedJob, CompleteBody, FailBody, Heartbeat, HeartbeatReply, JobAction, JobView, UploadReply,
-    WorkerHello,
+    ClaimedJob, CompleteBody, FailBody, Heartbeat, HeartbeatReply, JobAction, JobState, JobView,
+    UploadReply, WorkerHello,
 };
 use axum::Json;
 use axum::body::Bytes;
@@ -178,8 +178,17 @@ async fn end_job_tx<T>(
     result
 }
 
-/// Le job existe (404 sinon) et l'ouvrier le détient (409 sinon) ; renvoie son type et sa clé.
-async fn held(conn: &mut SqliteConnection, id: i64, me: &str) -> Result<jobs::Holding, ApiError> {
+/// Le job existe (404 sinon) et l'ouvrier le détient (409 sinon), au besoin après l'avoir repris
+/// (`take_back` : bail expiré, personne d'autre ne l'a revendiqué) ; renvoie son état.
+async fn held(
+    conn: &mut SqliteConnection,
+    id: i64,
+    me: &str,
+    lease_s: f64,
+) -> Result<jobs::Holding, ApiError> {
+    jobs::take_back(conn, id, me, lease_s)
+        .await
+        .map_err(internal)?;
     let job = jobs::holding(conn, id)
         .await
         .map_err(internal)?
@@ -200,7 +209,7 @@ pub async fn heartbeat(
     ApiJson(body): ApiJson<Heartbeat>,
 ) -> Result<Json<HeartbeatReply>, ApiError> {
     let (mut tx, requeued) = begin_job_tx(&state, &me).await?;
-    let result = match held(&mut tx, id, &me).await {
+    let result = match held(&mut tx, id, &me, state.config.lease_s).await {
         Ok(_) => jobs::extend_lease(&mut tx, id, &body.progress, state.config.lease_s)
             .await
             .map(|()| JobAction::Continue)
@@ -221,7 +230,7 @@ pub async fn complete(
     ApiJson(body): ApiJson<CompleteBody>,
 ) -> Result<Json<JobView>, ApiError> {
     let (mut tx, requeued) = begin_job_tx(&state, &me).await?;
-    let result = complete_held(&mut tx, id, &me, &body).await;
+    let result = complete_held(&mut tx, id, &me, &body, state.config.lease_s).await;
     end_job_tx(&state, tx, requeued, result).await.map(Json)
 }
 
@@ -230,18 +239,30 @@ async fn complete_held(
     id: i64,
     me: &str,
     body: &CompleteBody,
+    lease_s: f64,
 ) -> Result<JobView, ApiError> {
-    let job = held(conn, id, me).await?;
+    let solution = match body.sha256.as_deref() {
+        Some(sha) => jobs::solution_by_sha(conn, sha).await.map_err(internal)?,
+        None => None,
+    };
+    // Déjà terminé avec cette solution (réglé par son téléversement) : rejouer ne change rien.
+    let current = jobs::holding(conn, id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(not_found)?;
+    if current.state == JobState::Done
+        && current.solution_id.is_some()
+        && current.solution_id == solution.as_ref().map(|s| s.0)
+    {
+        return view(conn, id).await;
+    }
+    let job = held(conn, id, me, lease_s).await?;
     if job.kind == "preflop" {
-        let sha = body
-            .sha256
-            .as_deref()
-            .ok_or_else(|| invalid("sha256 requis pour un job preflop."))?;
+        if body.sha256.is_none() {
+            return Err(invalid("sha256 requis pour un job preflop."));
+        }
         let (solution_id, key, depth) =
-            jobs::solution_by_sha(conn, sha)
-                .await
-                .map_err(internal)?
-                .ok_or_else(|| invalid("Solution inconnue : la téléverser d'abord."))?;
+            solution.ok_or_else(|| invalid("Solution inconnue : la téléverser d'abord."))?;
         if preflop_key(&key, depth) != job.key {
             return Err(invalid(
                 "Solution d'une autre profondeur ou d'une autre solver_key que le job.",
@@ -270,7 +291,7 @@ pub async fn fail(
     ApiJson(body): ApiJson<FailBody>,
 ) -> Result<Json<JobView>, ApiError> {
     let (mut tx, requeued) = begin_job_tx(&state, &me).await?;
-    let result = match held(&mut tx, id, &me).await {
+    let result = match held(&mut tx, id, &me, state.config.lease_s).await {
         Ok(_) => match jobs::fail(&mut tx, id, &body.error).await {
             Ok(()) => view(&mut tx, id).await,
             Err(e) => Err(internal(e)),
@@ -287,7 +308,7 @@ pub async fn release(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<JobView>, ApiError> {
     let (mut tx, requeued) = begin_job_tx(&state, &me).await?;
-    let result = match held(&mut tx, id, &me).await {
+    let result = match held(&mut tx, id, &me, state.config.lease_s).await {
         Ok(_) => match jobs::release(&mut tx, id).await {
             Ok(()) => view(&mut tx, id).await,
             Err(e) => Err(internal(e)),
@@ -398,6 +419,10 @@ pub async fn upload(
     };
     let mut tx = state.db.begin().await.map_err(internal)?;
     let (id, created) = jobs::insert_solution(&mut tx, &row)
+        .await
+        .map_err(internal)?;
+    // Un job de cette profondeur en attente (ou chez un autre ouvrier) n'a plus rien à calculer.
+    jobs::settle_with_solution(&mut tx, &preflop_key(&h.solver_key, h.depth_bb), id, &me)
         .await
         .map_err(internal)?;
     jobs::touch_worker(&mut tx, &me).await.map_err(internal)?;

@@ -100,9 +100,7 @@ fn solution(depth: f64) -> (String, Vec<u8>) {
 }
 
 fn solution_with(depth: f64, edit: impl FnOnce(&mut PreflopSolution)) -> (String, Vec<u8>) {
-    let v1 = TreeConfig::v1();
-    let mut s = PreflopSolution::uniform(depth, &v1, &key());
-    s.header.abstraction_id = "trivial".into();
+    let mut s = PreflopSolution::uniform(depth, &TreeConfig::v1(), "trivial");
     edit(&mut s);
     let bytes = s.encode();
     (sha256_hex(&bytes), bytes)
@@ -326,13 +324,13 @@ async fn expired_lease_requeues() {
 
 #[tokio::test]
 async fn fifth_attempt_fails() {
-    let app = app_with_lease(0.2).await;
+    let app = app().await;
     create(&app, json!({"kind": "preflop", "depths": [5]})).await;
     let mut id = None;
     for attempt in 1..=5 {
         let j = claim_ok(&app, A, "a").await;
         assert_eq!(*id.get_or_insert(j["id"].clone()), j["id"], "{attempt}");
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(Duration::from_millis(1100)).await;
     }
     let j = job(&app, id.unwrap().as_i64().unwrap()).await;
     assert_eq!(j["state"], "failed", "{j}");
@@ -359,8 +357,13 @@ async fn late_worker_is_cancelled() {
     // A est en retard : annulé au heartbeat, refusé à la fin, à l'échec, à la remise en file.
     let (st, r) = heartbeat(&app, A, id).await;
     assert_eq!((st, r["action"].as_str()), (StatusCode::OK, Some("cancel")));
+    // La solution vient de B, détenteur (elle ne règle pas le job, que B terminera).
     let (sha, bytes) = solution(5.0);
-    assert_eq!(upload(&app, &sha, bytes).await.0, StatusCode::CREATED);
+    let (st, _) = app
+        .worker_put_bytes(&format!("/api/worker/solutions/{sha}"), B, bytes)
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(job(&app, id).await["state"], "running");
     for (route, body) in [
         ("complete", json!({"sha256": sha})),
         ("fail", json!({"error": "x"})),
@@ -674,4 +677,133 @@ async fn unique_seq_index() {
     };
     insert().await.unwrap();
     assert!(insert().await.is_err());
+}
+
+#[tokio::test]
+async fn lone_late_holder_takes_job_back() {
+    let app = app().await;
+    create(&app, json!({"kind": "preflop", "depths": [5]})).await;
+    let id = claim_ok(&app, A, "a").await["id"].as_i64().unwrap();
+    // L'ouvrier dort plus longtemps que son bail ; la page « État » remet le job en file, en
+    // gardant son dernier détenteur.
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let j = job(&app, id).await;
+    assert_eq!(
+        (j["state"].as_str(), j["worker"].as_str()),
+        (Some("queued"), Some("a"))
+    );
+    // Personne ne l'a repris : le heartbeat le lui rend, tentative non comptée.
+    let (st, r) = heartbeat(&app, A, id).await;
+    assert_eq!(
+        (st, r["action"].as_str()),
+        (StatusCode::OK, Some("continue"))
+    );
+    let j = job(&app, id).await;
+    assert_eq!(
+        (j["state"].as_str(), &j["attempts"]),
+        (Some("running"), &json!(1))
+    );
+    // De même pour `complete` après une nouvelle expiration.
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let (sha, bytes) = solution(5.0);
+    assert_eq!(upload(&app, &sha, bytes).await.0, StatusCode::CREATED);
+    let (st, done) = app
+        .worker_post(
+            &format!("/api/worker/jobs/{id}/complete"),
+            A,
+            json!({"sha256": sha}),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{done}");
+    assert_eq!(
+        (done["state"].as_str(), &done["attempts"]),
+        (Some("done"), &json!(1))
+    );
+}
+
+#[tokio::test]
+async fn upload_settles_pending_jobs() {
+    let app = app_with_lease(60.0).await;
+    create(&app, json!({"kind": "preflop", "depths": [5, 6, 7, 8]})).await;
+    let id5 = claim_ok(&app, A, "a").await["id"].as_i64().unwrap();
+    let id6 = claim_ok(&app, B, "b").await["id"].as_i64().unwrap();
+    assert_eq!(job(&app, id6).await["key"], job_key(6.0));
+    let id = |d: f64| {
+        let app = &app;
+        async move {
+            status(app).await["jobs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|j| j["key"] == job_key(d))
+                .unwrap()["id"]
+                .as_i64()
+                .unwrap()
+        }
+    };
+    let (id7, id8) = (id(7.0).await, id(8.0).await);
+    app.post(&format!("/api/jobs/{id7}/cancel"), json!({}), L)
+        .await;
+    // Solutions téléversées par `a` (push-mirror) : jobs en file, annulés ou détenus par un autre
+    // ouvrier → terminés avec leur solution ; celui que `a` détient reste à lui.
+    for d in [5.0, 6.0, 7.0, 8.0] {
+        let (sha, bytes) = solution(d);
+        assert_eq!(upload(&app, &sha, bytes).await.0, StatusCode::CREATED);
+    }
+    for i in [id6, id7, id8] {
+        let j = job(&app, i).await;
+        assert_eq!(j["state"], "done", "{j}");
+        assert!(j["solution_id"].is_i64());
+    }
+    assert_eq!(job(&app, id5).await["state"], "running");
+    // `b` l'apprend au heartbeat ; sa fin avec la même solution est acceptée telle quelle.
+    let (_, r) = heartbeat(&app, B, id6).await;
+    assert_eq!(r["action"], "cancel");
+    let (sha6, _) = solution(6.0);
+    let (st, _) = app
+        .worker_post(
+            &format!("/api/worker/jobs/{id6}/complete"),
+            B,
+            json!({"sha256": sha6}),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let (sha5, _) = solution(5.0);
+    let (st, _) = app
+        .worker_post(
+            &format!("/api/worker/jobs/{id5}/complete"),
+            A,
+            json!({"sha256": sha5}),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    // Plus rien à calculer.
+    let (st, _) = claim(&app, A, hello("a", 64_000)).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn create_after_computed_does_not_requeue() {
+    let app = app().await;
+    let id = create(&app, json!({"kind": "preflop", "depths": [5]})).await[0]["id"]
+        .as_i64()
+        .unwrap();
+    app.post(&format!("/api/jobs/{id}/cancel"), json!({}), L)
+        .await;
+    // Ligne de solution posée directement (sans passer par le téléversement qui règle le job).
+    sqlx::query(
+        "INSERT INTO solutions (sha256, kind, solver_key, depth_bb, tree_json, path, size, \
+         stability_json, iterations, worker, created_at) \
+         VALUES ('x', 'preflop', ?, 5.0, '{}', 'x.pfsol', 1, '{}', 0, 'w', 't')",
+    )
+    .bind(key())
+    .execute(&app.state.db)
+    .await
+    .unwrap();
+    assert!(
+        create(&app, json!({"kind": "preflop", "depths": [5]}))
+            .await
+            .is_empty()
+    );
+    assert_eq!(job(&app, id).await["state"], "cancelled");
 }

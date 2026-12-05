@@ -37,7 +37,7 @@ fn three(stacks: [u32; 3]) -> SessionCtx {
 /// + (somme des octets du chemin mod 101) / 100 + classe / 10 000` (deux chemins voisins,
 /// `raise:2` et `raise:3`, diffèrent) ; stabilité `0,02 + profondeur / 1 000`.
 fn known(depth: f64) -> Arc<PreflopSolution> {
-    let mut s = PreflopSolution::uniform(depth, &TreeConfig::v1(), "k");
+    let mut s = PreflopSolution::uniform(depth, &TreeConfig::v1(), "trivial");
     for n in &mut s.nodes {
         let k = n.actions.len();
         let path = n.path.bytes().map(u64::from).sum::<u64>() % 101;
