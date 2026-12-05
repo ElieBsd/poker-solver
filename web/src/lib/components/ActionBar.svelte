@@ -53,10 +53,15 @@
 	let field = $state<HTMLInputElement>();
 	const preview = $derived(size.trim() === '' ? null : previewAmount(ctx, line, result, size));
 
+	/** Toute insertion vide « autre montant » : sa saisie ne passe pas au joueur suivant. */
+	function insert(text: string) {
+		size = '';
+		onappend(text);
+	}
+
 	function commit() {
 		if (!preview || preview.blocked || preview.amount === null) return;
-		onappend(String(preview.amount));
-		size = '';
+		insert(String(preview.amount));
 	}
 
 	function onfieldkey(e: KeyboardEvent) {
@@ -92,7 +97,7 @@
 				class="act"
 				aria-keyshortcuts={b.key}
 				onmousedown={keepFocus}
-				onclick={() => onappend(b.text)}>{b.label} <kbd aria-hidden="true">{b.key}</kbd></button
+				onclick={() => insert(b.text)}>{b.label} <kbd aria-hidden="true">{b.key}</kbd></button
 			>
 		{/each}
 	</div>
@@ -104,7 +109,7 @@
 					type="button"
 					class="act"
 					onmousedown={keepFocus}
-					onclick={() => onappend(String(p.amount))}
+					onclick={() => insert(String(p.amount))}
 					><span class="preset">{p.label} ·</span> {fmtChips(p.amount)}</button
 				>
 			{/each}

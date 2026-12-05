@@ -125,3 +125,13 @@ test('hand over: final stacks, hero outcome, no central pot and no « Tapis » b
 	expect(screen.queryByTestId('total')).toBeNull();
 	expect(document.body.textContent).not.toContain('Tapis');
 });
+
+test('« Total » only when it differs from the pot', () => {
+	// Street close (flop attendu) : le total répéterait le pot.
+	const closed = render(PokerTable, { props: { view: viewOf('basjd450cc') } });
+	expect(within(closed.container).getByTestId('pot').textContent).toContain(`1${N}350`);
+	expect(within(closed.container).queryByTestId('total')).toBeNull();
+	// Mise devant un joueur : le total dit autre chose.
+	const open = render(PokerTable, { props: { view: viewOf('basjd450cckh7s2dx600') } });
+	expect(within(open.container).getByTestId('total').textContent).toBe(`Total 1${N}950`);
+});

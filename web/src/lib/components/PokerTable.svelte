@@ -19,6 +19,9 @@
 	const sidePots = $derived(
 		view.pots.map((p, i) => `${i === 0 ? 'Pot principal' : 'Pot annexe'} ${fmtChips(p)}`).join(' · ')
 	);
+	// « Total » seulement s'il dit autre chose que le pot (mises devant les joueurs, ou préflop) :
+	// street close ou abattage, il le répète et prendrait la place au-dessus des cartes du héros.
+	const showTotal = $derived(view.pot === null || view.total !== view.pot);
 
 	/** Pile décorative de 1 à 3 jetons, teintes selon l'ordre de grandeur (sans aucun sens). */
 	function chips(bet: number): string[] {
@@ -62,12 +65,14 @@
 						</div>
 					{/if}
 					<!-- Pots annexes et total sur une ligne : la place manque au-dessus des cartes du héros. -->
-					<div class="sub">
-						{#if view.pots.length > 1 && !compact}
-							<span data-testid="side-pots">{sidePots}</span>
-						{/if}
-						<span data-testid="total">Total {fmtChips(view.total)}</span>
-					</div>
+					{#if (view.pots.length > 1 && !compact) || showTotal}
+						<div class="sub">
+							{#if view.pots.length > 1 && !compact}
+								<span data-testid="side-pots">{sidePots}</span>
+							{/if}
+							{#if showTotal}<span data-testid="total">Total {fmtChips(view.total)}</span>{/if}
+						</div>
+					{/if}
 					<!-- Compacte : pots annexes sur leur propre ligne, la ligne du pot reste courte. -->
 					{#if view.pots.length > 1 && compact}
 						<div class="side-row" data-testid="side-pots">{sidePots}</div>
@@ -275,7 +280,6 @@
 		position: absolute;
 		width: 178px;
 		text-align: center;
-		transition: opacity 120ms;
 	}
 	.seat.top-left {
 		left: 9%;
@@ -550,11 +554,18 @@
 		.board :global(.card.lg .p) {
 			font-size: 1.6rem;
 		}
+		/* Le bloc central remonte et se resserre : « Total » ne touche pas les cartes du héros. */
+		.centre {
+			top: 39%;
+		}
 		.street {
-			margin-bottom: 3px;
+			margin-bottom: 2px;
+		}
+		.mention {
+			margin-top: 4px;
 		}
 		.pot {
-			margin-top: 6px;
+			margin-top: 4px;
 		}
 		.sub {
 			margin-top: 1px;

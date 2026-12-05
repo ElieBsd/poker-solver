@@ -4,7 +4,7 @@
 	dernière carte en cours. Grille à focus itinérant (§ 4.6) ; un clic ne prend jamais le focus.
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { cardName, PICKER_RANKS, PICKER_SUITS, pickState, type TableView } from '#lib/table.ts';
 
 	type Props = {
@@ -14,9 +14,15 @@
 		onremove: () => void;
 		/** `Échap`, ou grille disparue après un choix au clavier : le focus revient à la ligne. */
 		onescape: () => void;
+		/**
+		 * Commandes de l'étape (position du héros, résultat) sous le titre, dans la colonne de
+		 * gauche ; après la grille dans le DOM, pour que `Tab` depuis la ligne entre d'abord dans
+		 * la grille (§ 4.6).
+		 */
+		aside?: Snippet;
 	};
 
-	let { view, title, onpick, onremove, onescape }: Props = $props();
+	let { view, title, onpick, onremove, onescape, aside }: Props = $props();
 
 	const RANKS = Array.from(PICKER_RANKS);
 	const COLUMNS = RANKS.length;
@@ -116,22 +122,35 @@
 			</div>
 		{/each}
 	</div>
+	{#if aside}<div class="aside">{@render aside()}</div>{/if}
 </div>
 
 <style>
-	/* Titre à gauche de la grille plutôt qu'au-dessus (maquette) : 40 px de hauteur gagnés, pour
-	   que la zone de commande tienne sous la table. */
+	/* Titre et commandes de l'étape à gauche de la grille plutôt qu'au-dessus (maquette) : la
+	   zone de commande tient sous la table à 1 440 × 900 (spec § 2.1). */
 	.picker {
-		display: flex;
-		align-items: flex-start;
-		gap: 20px;
+		display: grid;
+		grid-template-columns: 13rem auto;
+		grid-template-rows: auto 1fr;
+		justify-content: start;
+		align-items: start;
+		column-gap: 20px;
 	}
 	.title {
-		flex: none;
-		width: 13rem;
+		grid-column: 1;
+		grid-row: 1;
 		font-weight: 600;
 		line-height: 1.35;
 		padding-top: 10px;
+	}
+	.aside {
+		grid-column: 1;
+		grid-row: 2;
+		margin-top: 12px;
+	}
+	.grid {
+		grid-column: 2;
+		grid-row: 1 / span 2;
 	}
 	.grid {
 		display: grid;

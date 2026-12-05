@@ -375,3 +375,18 @@ test('a recalled hand: Retirer reads the line in its own context', async () => {
 	await click(screen.getByRole('button', { name: 'Retirer' }));
 	expect(input.value).toBe(MAIN_A.slice(0, -1));
 });
+
+test('text left in « autre montant » does not carry over to the next player', async () => {
+	render(Page, { props: { data: { session: sessionA } } });
+	const input = screen.getByRole('textbox') as HTMLInputElement;
+	await type(input, 'basjd450cckh7s2dx');
+	const field = screen.getByPlaceholderText('autre montant') as HTMLInputElement;
+	field.focus();
+	await type(field, '900');
+	// Marc mise au bouton prédéfini : c'est à Héros, le champ est vide.
+	expect(screen.getByText('À Marc de parler')).toBeTruthy();
+	await click(screen.getByRole('button', { name: `Pot · 1${N}350` }));
+	expect(input.value).toBe('basjd450cckh7s2dx 1350');
+	expect(screen.getByText('À Héros de parler')).toBeTruthy();
+	expect((screen.getByPlaceholderText('autre montant') as HTMLInputElement).value).toBe('');
+});

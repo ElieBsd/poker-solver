@@ -14,9 +14,9 @@ const N = ' ';
 /** Barre d'actions de la ligne (contexte de la main A) ; `patch` modifie `legal`. */
 function setup(line: string, patch: Partial<Legal> = {}) {
 	const result = parseLine(ctxA, line);
-	const expect = result.expect;
-	if (typeof expect !== 'object' || !('Action' in expect)) throw new Error(`no action: ${line}`);
-	const act = { ...expect.Action, legal: { ...expect.Action.legal, ...patch } };
+	const exp = result.expect;
+	if (typeof exp !== 'object' || !('Action' in exp)) throw new Error(`no action: ${line}`);
+	const act = { ...exp.Action, legal: { ...exp.Action.legal, ...patch } };
 	const onappend = vi.fn();
 	const onreturn = vi.fn();
 	render(ActionBar, { props: { ctx: ctxA, line, result, act, onappend, onreturn } });
@@ -127,4 +127,18 @@ test('AZERTY: the top row types digits in the amount field', async () => {
 	await fireEvent.keyDown(field, { code: 'Digit1', key: '&' });
 	await fireEvent.keyDown(field, { code: 'Digit2', key: 'é' });
 	expect(field.value).toBe('12');
+});
+
+test('a preset or an action button clears the other-amount field', async () => {
+	const { onappend } = setup('basjd450cckh7s2dx600');
+	const field = screen.getByPlaceholderText('autre montant') as HTMLInputElement;
+	await type(field, '1250');
+	await fireEvent.click(screen.getByRole('button', { name: `Pot · 3${N}150` }));
+	expect(onappend).toHaveBeenLastCalledWith('3150');
+	expect(field.value).toBe('');
+	expect(screen.queryByText(/du pot$/)).toBeNull();
+	await type(field, '1250');
+	await fireEvent.click(screen.getByRole('button', { name: 'Payer 600' }));
+	expect(onappend).toHaveBeenLastCalledWith('c');
+	expect(field.value).toBe('');
 });

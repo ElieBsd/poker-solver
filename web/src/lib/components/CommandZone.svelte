@@ -32,6 +32,10 @@
 	const act = $derived(expect !== null && typeof expect === 'object' && 'Action' in expect ? expect.Action : null);
 	const empty = $derived(line.trim() === '');
 	const pending = $derived((view?.pending.length ?? 0) > 0);
+	// Le sélecteur est affiché (cartes du héros, board, abattage).
+	const picking = $derived(
+		result !== null && view !== null && expect !== null && expect !== 'Done' && act === null
+	);
 	const positions = $derived(
 		ctx.players.length === 2
 			? ([
@@ -62,55 +66,60 @@
 	const keepFocus = (e: MouseEvent) => e.preventDefault();
 </script>
 
-<section class="command">
+<section class="command" class:picking>
 	<div class="body">
 		{#if result && view && expect !== null}
 			{#if expect === 'HeroCards'}
-				<div class="cards">
-					<CardPicker
-						{view}
-						title={guideText(expect, ctx, result.record)}
-						onpick={pick}
-						onremove={drop}
-						onescape={onreturn}
-					/>
-					{#if !pending}
-						{@const at = heroPosition(result.canonical, ctx)}
-						<div class="position">
-							<span class="label">Position</span>
-							<span class="seg">
-								{#each positions as [label, letter] (letter)}
-									<button
-										type="button"
-										aria-pressed={at === label}
-										onmousedown={keepFocus}
-										onclick={() => onhead(letter)}>{label}</button
-									>
-								{/each}
-							</span>
-						</div>
-					{/if}
-				</div>
+				<CardPicker
+					{view}
+					title={guideText(expect, ctx, result.record)}
+					onpick={pick}
+					onremove={drop}
+					onescape={onreturn}
+				>
+					{#snippet aside()}
+						{#if !pending}
+							{@const at = heroPosition(result.canonical, ctx)}
+							<div class="position">
+								<span class="label">Position</span>
+								<span class="seg">
+									{#each positions as [label, letter] (letter)}
+										<button
+											type="button"
+											aria-pressed={at === label}
+											onmousedown={keepFocus}
+											onclick={() => onhead(letter)}>{label}</button
+										>
+									{/each}
+								</span>
+							</div>
+						{/if}
+					{/snippet}
+				</CardPicker>
 			{:else if expect === 'Outcome'}
-				<div class="outcomes">
-					{#each OUTCOMES as o (o.key)}
-						<button
-							type="button"
-							class="big"
-							aria-keyshortcuts={o.key}
-							disabled={pending}
-							onmousedown={keepFocus}
-							onclick={() => onappend(o.text)}>{o.label} <kbd aria-hidden="true">{o.key}</kbd></button
-						>
-					{/each}
-				</div>
 				<CardPicker
 					{view}
 					title="Cartes montrées (facultatif)"
 					onpick={pick}
 					onremove={drop}
 					onescape={onreturn}
-				/>
+				>
+					{#snippet aside()}
+						<div class="outcomes">
+							{#each OUTCOMES as o (o.key)}
+								<button
+									type="button"
+									class="big"
+									aria-keyshortcuts={o.key}
+									disabled={pending}
+									onmousedown={keepFocus}
+									onclick={() => onappend(o.text)}
+									>{o.label} <kbd aria-hidden="true">{o.key}</kbd></button
+								>
+							{/each}
+						</div>
+					{/snippet}
+				</CardPicker>
 			{:else if expect === 'Done'}
 				<div class="title">Main terminée</div>
 			{:else if act}
@@ -158,8 +167,8 @@
 	   la largeur (la rangée « Relancer à » tient sur une ligne). */
 	.command {
 		position: relative;
-		margin-top: 0.75rem;
-		padding: 0.6rem 0.9rem 0.55rem;
+		margin-top: 0.5rem;
+		padding: 0.5rem 0.9rem 0.45rem;
 		border: 1px solid var(--border);
 		border-radius: 8px;
 		background: var(--panel);
@@ -170,7 +179,7 @@
 	}
 	.side {
 		position: absolute;
-		top: 0.6rem;
+		top: 0.5rem;
 		right: 0.9rem;
 		display: flex;
 		gap: 10px;
@@ -179,6 +188,19 @@
 		margin-top: 0.55rem;
 		color: var(--muted);
 		font-size: 0.85rem;
+	}
+	/* Avec le sélecteur, le rappel des touches passe à droite de la grille, sous « Retirer » et
+	   « Valider » : la zone garde la hauteur de la grille (spec § 2.1, 1 440 × 900). */
+	.command.picking {
+		padding-bottom: 0.4rem;
+	}
+	.command.picking .keys {
+		position: absolute;
+		top: calc(0.5rem + 40px + 12px);
+		right: 0.9rem;
+		width: 320px;
+		margin: 0;
+		text-align: right;
 	}
 	.title {
 		font-weight: 600;
@@ -217,15 +239,7 @@
 		color: #dfe8fa;
 		border-color: rgba(255, 255, 255, 0.4);
 	}
-	/* Position sous le titre du sélecteur (colonne de gauche) ; après la grille dans le DOM, pour
-	   que `Tab` depuis la ligne entre d'abord dans la grille (§ 4.6). */
-	.cards {
-		position: relative;
-	}
 	.position {
-		position: absolute;
-		left: 0;
-		top: 4.6rem;
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
@@ -256,14 +270,16 @@
 		background: var(--accent);
 		color: #fff;
 	}
+	/* Résultat dans la colonne de gauche du sélecteur, l'un sous l'autre. */
 	.outcomes {
 		display: flex;
-		gap: 10px;
-		margin-bottom: 0.4rem;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 8px;
 	}
 	.big {
-		min-width: 112px;
-		justify-content: center;
+		min-width: 140px;
+		justify-content: space-between;
 		font-weight: 600;
 	}
 

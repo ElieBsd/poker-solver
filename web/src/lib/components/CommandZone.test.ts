@@ -35,7 +35,7 @@ test('hero cards: position switch, then the picker; a card is glued to the line'
 	expect(onappend).toHaveBeenCalledWith('As', 'word');
 });
 
-test('heads-up: two segments; the switch hides once a hero card is typed', () => {
+test('heads-up: two segments, SB and BB, the head letter marks the active one', () => {
 	setup('s', ctxB);
 	expect(screen.getByRole('button', { name: 'SB' }).getAttribute('aria-pressed')).toBe('true');
 	expect(screen.queryByRole('button', { name: 'BTN' })).toBeNull();
