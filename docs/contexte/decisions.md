@@ -126,3 +126,11 @@ Format : date, quoi, pourquoi.
 - `ALLOWED_LOGINS` : comparaison insensible à la casse ASCII (`eq_ignore_ascii_case`). Tailscale garde la casse du fournisseur d'identité, `.env` peut l'écrire autrement ; un login ne diffère pas d'un autre par la seule casse.
 - `fmt_bb_fr` (raison « Tapis effectif de … bb : au-delà de 12 bb… ») : une valeur non entière qui s'arrondirait à un entier prend les décimales nécessaires (jusqu'à six) : 12,025 bb s'écrit « 12,03 », 12,96 « 12,96 » (au lieu de « 12 » et « 13 »). La phrase de la spec est inchangée.
 - `ci.yml` : `actions/checkout@v7` et `actions/setup-node@v7` (Node 24, comme `image.yml`) ; `Swatinem/rust-cache@v2` tourne déjà sous Node 24 (relevé du 2026-12-05).
+
+## 2026-12-05 : déploiement sur le VPS
+
+- **Port Tailscale 10000** au lieu de 443 ou 8443 : sur le VPS, ces deux ports servent déjà d'autres applications, et Tailscale Serve n'accepte en HTTPS que 443, 8443 et 10000. Le test du port 443 du runbook (étape 1) est donc sans objet.
+- **Image construite sur le VPS** depuis le clone du dépôt public, au lieu d'être tirée de GHCR. Le paquet GHCR est privé et demanderait un jeton ou un changement de visibilité ; cette décision revient à l'utilisateur. `image.yml` reste vert et utilisable plus tard.
+- **Litestream pas encore lancé** : aucun compartiment S3 n'existe. Seul `app` tourne, avec des variables factices dans `.env`. Les sauvegardes ne commencent qu'une fois le compartiment créé par l'utilisateur.
+- **Mesure mémoire sur un conteneur jetable** de la même image et aux mêmes limites, plutôt que sur la production : l'API ne permet pas de supprimer une session, et la boucle de 50 mains y aurait laissé une session de test définitive.
+

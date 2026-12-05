@@ -45,3 +45,5 @@
 - `litestream restore` ne touche pas la production mais exige les variables du `.env` (compose les marque obligatoires) : lancer `restore-test.sh` sur la machine où se trouve `.env`.
 - Vitest : un objet de test construit au niveau du module avec `parseLine` (fixtures d'une page) s'évalue avant `beforeAll(loadEngine)` et lève « Module de notation non chargé » pour tout le fichier. Le construire dans un `beforeAll` déclaré après celui qui charge le moteur.
 - `format!("{:.2}", 12.025)` donne `12.03` mais `format!("{:.3}", 12.0025)` donne `12.002` : le formatage arrondit la valeur binaire exacte. Dans un test de format, éviter les valeurs à égalité (`…5` en dernière décimale).
+
+- **VPS (2026-12-05).** Le paquet `docker.io` d'Ubuntu 26.04 n'a pas `buildx` : `docker build` passe par l'ancien constructeur, qui construit le Dockerfile sans BuildKit (aucune syntaxe BuildKit n'y est utilisée ; c'est à garder ainsi). Tailscale Serve n'accepte en HTTPS que les ports 443, 8443 et 10000 : avec 443 et 8443 déjà pris sur ce VPS, il ne reste que 10000.

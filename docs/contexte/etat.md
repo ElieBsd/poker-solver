@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-05 (revue finale et correctifs de clôture faits ; reste la partie de l'utilisateur). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan), code complet et relu.
+Dernière mise à jour : 2026-12-05 (revue finale faite ; application déployée sur le VPS, port Tailscale 10000 ; reste la sauvegarde Litestream et les contrôles de l'utilisateur). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan), code complet et relu.
 
 | # | Tâche | État |
 |---|---|---|
@@ -27,7 +27,7 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Code du jalon 1.1 complet et relu (voir la dernière section). Suite : la partie de l'utilisateur (« Reste à faire par l'utilisateur », tâche 14), puis le jalon 1.2 dans une nouvelle session.
+Code du jalon 1.1 complet et relu (voir la dernière section). L'application tourne sur le VPS depuis le 2026-12-05 (voir « Déploiement » dans la section de la tâche 14). Suite : la partie de l'utilisateur (« Reste à faire par l'utilisateur », tâche 14), puis le jalon 1.2 dans une nouvelle session.
 
 Consignes et limites connues :
 
@@ -186,13 +186,18 @@ Crate `crates/engine-wasm` (`parse_line(ctx_json, line) -> String`, `engine_vers
 - Mémoire, **mesure locale, pas celle du VPS** : sous `mem_limit: 256m`, après 50 mains `s k9s a` : `docker stats` 1,8 à 2,3 MiB pour `app` (pic du processus 7,5 Mo, `VmHWM`), 10 MiB pour `litestream`.
 - L'image `linux/amd64` n'a pas été construite en local (Rosetta trop lent) : elle n'est vérifiée que par le workflow `image.yml`, qui n'a pas encore tourné.
 
+**Déploiement (2026-12-05, fait par Claude à la demande de l'utilisateur).** `main` poussé : CI verte et `image.yml` vert (image amd64 publiée sur GHCR, paquet privé, non utilisée). Sur le VPS (`ml-vps`, x86_64, Ubuntu 26.04), le dépôt est cloné dans `~/poker-solver` et l'image `poker-solver:311a7ad` y est construite (14 min, `CARGO_BUILD_JOBS=1`). Seul le service `app` tourne (`.env` dans `deploy/`). Il est servi par `tailscale serve` en HTTPS sur le port **10000** (443 et 8443 déjà pris par d'autres applications du VPS). Vérifié :
+- `/api/health` renvoie `0.1.0+311a7ad` et `/` renvoie 200 depuis le Mac via le tailnet (critère 5).
+- `/api/sessions` répond 401 sans en-tête en local, 200 via Tailscale.
+- `sudo deploy/check-exposure.sh` affiche `OK` (code 0), et les ports 443 et 8443 répondent toujours.
+- Mémoire : 50 mains sur un conteneur jetable aux mêmes limites, 2,0 MiB, pic 8,9 Mo (critère 7, voir `docs/deploiement.md`).
+
 **Reste à faire par l'utilisateur** (détails copiables dans `docs/deploiement.md`) :
-1. Pousser `main` (la CI et `image.yml` construisent et publient l'image `ghcr.io/eliebsd/poker-solver:<sha>`, sans étiquette `latest`) et vérifier que `image.yml` est vert ; rendre le paquet public ou créer un jeton `read:packages` pour le VPS.
-2. Étape 1 du runbook (test du port 443 / repli 8443), puis les actions de la console : HTTPS Tailscale, nom de machine neutre, compartiment S3 et clés.
-3. Copier `deploy/`, créer `.env`, `docker compose up -d`, `check-exposure.sh` (critère 5), essais hors tailnet et scan 4G.
-4. Créer une session et 3 mains, `restore-test.sh` : `integrity_check: ok`, `hands: 3 = 3` (critère 6).
-5. Boucle des 50 mains puis `docker stats` ; noter la valeur dans le tableau « Mesures » de `docs/deploiement.md` (critère 7, `app` sous 256 MiB).
-6. Saisir 20 mains réelles et remplir `docs/mesures-saisie.md` (critère 8 ; un échec ne bloque pas le jalon).
+1. Créer le compartiment S3 et ses clés, remplir les variables `REPLICA_*` et `LITESTREAM_*` de `~/poker-solver/deploy/.env` (valeurs factices pour l'instant), puis lancer `sudo docker compose up -d`. **Tant que ce n'est pas fait, aucune sauvegarde n'existe.**
+2. Créer une session et 3 mains, puis lancer `sudo deploy/restore-test.sh` : `integrity_check: ok`, `hands: 3 = 3` (critère 6).
+3. Essais hors tailnet : Tailscale coupé, la page ne s'ouvre pas ; scan de l'IP publique depuis un téléphone en 4G (étape 4 du runbook).
+4. Facultatif : donner un nom neutre à la machine dans la console Tailscale (le nom figure dans les journaux publics de certificats).
+5. Saisir 20 mains réelles et remplir `docs/mesures-saisie.md` (critère 8 ; un échec ne bloque pas le jalon).
 
 ## Clôture du jalon 1.1 : correctifs de la revue finale
 

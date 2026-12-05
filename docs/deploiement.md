@@ -42,7 +42,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:8080
 
 et noter ici le port retenu (443 ou 8443) : l'adresse devient `https://<machine>.<tailnet>.ts.net:8443`. (Tant que l'application ne tourne pas, la commande `serve` enregistre quand même la règle ; l'ordre n'a pas d'importance pour ce test.) `tailscale serve status` montre la configuration en cours.
 
-Port retenu : _à noter_.
+Port retenu : **10000** (2026-12-05). Sur le VPS, 443 et 8443 servent déjà d'autres applications, et Tailscale Serve n'accepte en HTTPS que 443, 8443 et 10000. Commande : `sudo tailscale serve --bg --https=10000 http://127.0.0.1:8080` ; adresse `https://<machine>.<tailnet>.ts.net:10000`.
 
 ## 2. Actions de l'utilisateur (une fois)
 
@@ -74,6 +74,23 @@ curl -s http://127.0.0.1:8080/api/health
 ```
 
 `ALLOWED_LOGINS` vide autorise tout compte du tailnet ; la comparaison avec l'en-tête `Tailscale-User-Login` ignore la casse. Ne jamais commiter `.env`.
+
+### Installation réelle (2026-12-05)
+
+L'image n'a pas été tirée de GHCR (paquet privé) mais construite sur le VPS depuis un clone du dépôt public :
+
+```bash
+git clone https://github.com/ElieBsd/poker-solver.git ~/poker-solver
+cd ~/poker-solver
+sudo docker build -f deploy/Dockerfile --build-arg CARGO_BUILD_JOBS=1 \
+  --build-arg GIT_HASH=$(git rev-parse --short HEAD) -t poker-solver:$(git rev-parse --short HEAD) .
+cd deploy && sudo docker compose up -d app
+```
+
+- Le paquet Docker d'Ubuntu n'a pas `buildx` : `docker build` passe par l'ancien constructeur (avertissement « legacy builder is deprecated »), qui construit les étapes l'une après l'autre. Avec `CARGO_BUILD_JOBS=1`, il faut 14 minutes, et la mémoire disponible n'est jamais descendue sous 2 Go (le VPS n'a pas de swap et fait tourner d'autres services).
+- `.env` est dans `~/poker-solver/deploy/` avec `IMAGE=poker-solver:<hash>`. Litestream n'est pas encore configuré : ses variables portent des valeurs factices pour que compose accepte le fichier, et seul le service `app` est lancé. Une fois le compartiment créé, remplir les variables, puis lancer `sudo docker compose up -d`.
+- Mise à jour : `git pull`, reconstruire avec le nouveau hash, changer `IMAGE` dans `.env`, puis `sudo docker compose up -d app`. Retour arrière : remettre l'ancien `IMAGE` (les anciennes images restent dans `docker images`).
+- L'utilisateur `ubuntu` n'est pas dans le groupe `docker` : préfixer par `sudo`, y compris pour `deploy/check-exposure.sh`.
 
 ## 4. Contrôles d'exposition
 
@@ -117,7 +134,7 @@ done
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
 ```
 
-Attendu : `app` sous 256 MiB. Reporter la valeur dans la section « Mesures » ci-dessous. Supprimer ensuite la session de mesure depuis l'application (ou la laisser, c'est une session comme une autre ; elle apparaît dans l'export). Pour contrôler aussi le pic : `docker exec poker-solver-app-1 grep VmHWM /proc/1/status`.
+Attendu : `app` sous 256 MiB. Reporter la valeur dans la section « Mesures » ci-dessous. L'API ne permet pas de supprimer une session : lancée sur le conteneur de production, la mesure y laisse une session « Mesure mémoire » définitive. Pour l'éviter, faire la mesure sur un conteneur jetable de la même image et avec les mêmes limites (`docker run -d --rm --name ps-mem -e AUTH_MODE=tailscale -e ALLOWED_LOGINS=t@x -e DATABASE_URL=sqlite:///tmp/m.db --memory 256m --memory-swap 256m --cpus 1 -p 127.0.0.1:18080:8080 <image>`, `B=http://127.0.0.1:18080`, login `t@x`), puis `docker rm -f ps-mem`. C'est ce qui a été fait le 2026-12-05. Pour contrôler aussi le pic : `docker exec poker-solver-app-1 grep VmHWM /proc/1/status`.
 
 ## 7. Mise à jour et retour arrière
 
@@ -137,7 +154,7 @@ Hash déployés : _à noter à chaque mise à jour_.
 | Date | Machine | Conditions | `app` (MemUsage) |
 |---|---|---|---|
 | 2026-12-05 | MacBook Apple M2, colima arm64 (mesure **locale**, pas celle du VPS) | image `poker-solver:dev`, compose avec `mem_limit: 256m`, 50 mains `s k9s a` (même solution en cache), `docker stats` juste après | 1,8 à 2,3 MiB ; pic du processus (`VmHWM`) 7,5 Mo |
-| _à faire_ | VPS | 50 mains, étape 6 | _à noter_ |
+| 2026-12-05 | VPS (x86_64, 2 vCPU, 3,8 Go, Ubuntu 26.04, Docker 29.1) | image `poker-solver:311a7ad` construite sur le VPS, conteneur jetable aux mêmes limites (256 Mio, 1 CPU), 50 mains `s k9s a` en 1,7 s, `docker stats` juste après | 2,0 MiB ; pic du processus (`VmHWM`) 8,9 Mo ; conteneur de production au repos : 1,3 MiB |
 
 ## Pièges connus
 
