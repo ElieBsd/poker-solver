@@ -50,3 +50,4 @@
 
 - Évaluateur (jalon 1.2) : `eval_mask` traite la couleur avant carré et full, ce qui n'est juste qu'avec 7 cartes au plus (`debug_assert` de 5 à 7 bits). Ses rangs ne sont pas contigus (masques de 13 bits) : ne jamais s'en servir comme indice de tableau.
 - `cargo test --workspace --release` recompile tout en release : environ 2 min dans la session cloud (4 vCPU), pour 2 s de tests du moteur.
+- Indexeur (jalon 1.2) : `Indexer::index` ne contrôle les cartes qu'en debug ; en release, une carte en double ou un board de mauvaise longueur donne un indice faux ou une panique (configuration absente de la table). `cargo test -p engine --release iso -- --ignored` lance aussi `river_exhaustive` (environ 1 min sur 4 fils) : filtrer par nom de test.

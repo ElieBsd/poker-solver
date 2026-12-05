@@ -1,6 +1,10 @@
-//! Contrôles longs (minutes), lancés par les tests `#[ignore = "long"]` et par le job `selftest`.
+//! Contrôles longs en debug (de quelques secondes à quelques minutes en release), lancés par les
+//! tests `#[ignore = "long"]` et, plus tard, par le job `selftest` de l'ouvrier.
 
-use crate::eval::{category, eval_mask};
+use crate::cards::Card;
+use crate::eval::{card_mask, category, eval_mask};
+use crate::iso::Indexer;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Résultat d'un contrôle.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,4 +85,121 @@ fn count_from(c0: u32, counts: &mut [u64; 9]) {
             }
         }
     }
+}
+
+/// Indexeur d'isomorphisme avec `board_len` cartes au board (spec § 13.1) : énumère tous les
+/// couples (main, board non ordonné), vérifie que chaque indice est dans `0..size` et que tous sont
+/// atteints, puis que `index(unindex(i)) == i` pour tout `i`. Les mains sont réparties entre les
+/// fils par un compteur atomique, chaque fil marquant les indices atteints dans son propre bitset.
+pub fn indexer_exhaustive(board_len: usize) -> Check {
+    let start = std::time::Instant::now();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let ix = Indexer::new(board_len);
+    let size = ix.size() as usize;
+    let holes: Vec<[Card; 2]> = (0..52u8)
+        .flat_map(|a| (a + 1..52).map(move |b| [Card(a), Card(b)]))
+        .collect();
+    let next = AtomicUsize::new(0);
+    let (seen, enumerated, out_of_range) = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut seen = vec![0u64; size.div_ceil(64)];
+                    let (mut enumerated, mut out_of_range) = (0u64, 0u64);
+                    let mut board = Vec::with_capacity(board_len);
+                    loop {
+                        let h = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(&hole) = holes.get(h) else { break };
+                        let rest: Vec<Card> =
+                            (0..52u8).map(Card).filter(|c| !hole.contains(c)).collect();
+                        for_each_subset(&rest, board_len, &mut board, &mut |b| {
+                            let i = ix.index(hole, b) as usize;
+                            enumerated += 1;
+                            if i < size {
+                                seen[i / 64] |= 1 << (i % 64);
+                            } else {
+                                out_of_range += 1;
+                            }
+                        });
+                    }
+                    (seen, enumerated, out_of_range)
+                })
+            })
+            .collect();
+        let mut total = (vec![0u64; size.div_ceil(64)], 0u64, 0u64);
+        for handle in handles {
+            let (seen, e, o) = handle.join().expect("fil du contrôle");
+            for (t, s) in total.0.iter_mut().zip(seen) {
+                *t |= s;
+            }
+            total.1 += e;
+            total.2 += o;
+        }
+        total
+    });
+    let reached: u64 = seen.iter().map(|w| w.count_ones() as u64).sum();
+    let next = AtomicUsize::new(0);
+    let chunk = 1 << 16;
+    let round_trip_failures: u64 = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut failures = 0u64;
+                    loop {
+                        let lo = next.fetch_add(chunk, Ordering::Relaxed);
+                        if lo >= size {
+                            break;
+                        }
+                        for i in lo..(lo + chunk).min(size) {
+                            let (hole, board) = ix.unindex(i as u32);
+                            let mut all = board.clone();
+                            all.extend(hole);
+                            let ok = board.len() == board_len
+                                && card_mask(&all).count_ones() as usize == board_len + 2
+                                && ix.index(hole, &board) as usize == i;
+                            failures += u64::from(!ok);
+                        }
+                    }
+                    failures
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("fil du contrôle"))
+            .sum()
+    });
+    let expected = 1326 * binom(50, board_len as u64);
+    let ok = enumerated == expected
+        && out_of_range == 0
+        && reached == size as u64
+        && round_trip_failures == 0;
+    Check {
+        name: format!("Indexeur d'isomorphisme, board de {board_len} cartes"),
+        ok,
+        detail: format!(
+            "taille {size} ; {enumerated} couples (main, board) énumérés (attendu {expected}), \
+             {reached} indices atteints, {out_of_range} hors bornes, {round_trip_failures} échecs \
+             d'aller-retour ; {threads} fils, {:.2} s",
+            start.elapsed().as_secs_f64()
+        ),
+    }
+}
+
+/// Appelle `f` sur chaque sous-ensemble de `k` cartes de `cards` (ordre croissant des positions).
+fn for_each_subset(cards: &[Card], k: usize, buf: &mut Vec<Card>, f: &mut impl FnMut(&[Card])) {
+    if buf.len() == k {
+        f(buf);
+        return;
+    }
+    let need = k - buf.len();
+    for i in 0..=cards.len() - need {
+        buf.push(cards[i]);
+        for_each_subset(&cards[i + 1..], k, buf, f);
+        buf.pop();
+    }
+}
+
+fn binom(n: u64, k: u64) -> u64 {
+    (0..k).fold(1, |acc, j| acc * (n - j) / (j + 1))
 }

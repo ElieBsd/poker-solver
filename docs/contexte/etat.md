@@ -26,8 +26,8 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 
 | # | Tâche | État |
 |---|---|---|
-| 1 | Évaluateur 7 cartes, équités, socle du jalon | Faite, revue en attente |
-| 2 | Indexeur d'isomorphisme | À faire |
+| 1 | Évaluateur 7 cartes, équités, socle du jalon | Faite, relecture indépendante : approuvée, remarques mineures seulement |
+| 2 | Indexeur d'isomorphisme | Faite, revue en attente |
 | 3 | Abstraction en buckets | À faire |
 | 4 | Noyau CFR et jeux jouets | À faire |
 | 5 | MCCFR, parallélisme, points de contrôle | À faire |
@@ -44,7 +44,7 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 16 | Front : page État et bouts en bout | À faire |
 | 17 | Déploiement, procédure du Mac, clôture | À faire |
 
-## Tâche 1 (1.2) : faite, revue en attente
+## Tâche 1 (1.2) : faite, relue
 
 Fait : `engine::eval` (évaluateur 5 à 7 cartes écrit à la main : masques de 13 bits par couleur, table des quintes de 8 192 entrées calculée à la compilation, rangs présents 2, 3 ou 4 fois par opérations bit à bit), `engine::selftest` (`Check`, `seven_card_categories` sur 4 fils), dans `engine::equity` : `matchup_counts`, `class_matchup_equity`, `equity_vs_uniform`. Fichier `LICENSE` (AGPL-3.0, copie à l'identique de celui de `postflop-solver` au commit `9d1509f`). CI : seconde passe `cargo test --workspace --release`. Décisions de conception du jalon consignées dans `decisions.md` ; paragraphe « Machines » ajouté à la spec § 12.
 
@@ -54,6 +54,19 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
 - `cargo test --workspace` (debug) : vert, moteur : 105 passés, 7 ignorés (4 énumérations « release », `eval_timing`, `seven_card_categories`, `timing` du tapis/passe) ; `cargo test --workspace --release` : vert, moteur : 109 passés, 3 ignorés ; clippy `--all-targets -D warnings`, `fmt --check` et `cargo build -p engine --no-default-features` propres.
 - Contrôle long `cargo test -p engine --release seven_card -- --ignored --nocapture` : les 9 comptes de la spec, total 133 784 560, en 0,83 s sur 4 fils (1,3 s quand il tourne en même temps que `eval_timing`).
 - Débit `cargo test -p engine --release eval_timing -- --ignored --nocapture` (un fil, 52 428 800 mains de 7 cartes tirées au hasard) : 27,8 à 29,9 millions d'évaluations par seconde sur trois passages (cible 20 millions).
+
+Relecture indépendante : approuvée, remarques mineures seulement ; traitées à la tâche 2 (imports redondants des tests de `eval` et `equity`, en-tête de `selftest`, test d'évaluation à 6 cartes `six_card_hands`).
+
+## Tâche 2 (1.2) : faite, revue en attente
+
+Fait : `engine::iso` (`Indexer` : `new`, `size`, `index`, `unindex` ; `flop_indexer`, `turn_indexer`, `river_indexer`), `selftest::indexer_exhaustive(k)`. Principe dans `architecture.md`, choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
+- `cargo test -p engine iso` (debug) : `sizes` (169 / 1 286 792 / 13 960 050 / 123 156 254, égalité exacte), `preflop_exhaustive` (1 326 mains → 169 indices : 78 classes de 4 combos, 13 de 6, 78 de 12 ; aller-retour), `known_classes`, propriété `round_trip_and_suit_invariance` (256 cas, boards de 3 à 5 cartes : aller-retour, permutation des couleurs, cartes privées échangées, board permuté).
+- Release : `flop_exhaustive` (C(52, 2) × C(50, 3) = 25 989 600 couples, les 1 286 792 indices atteints, aucun hors bornes, aller-retour sur tous) en 0,61 s.
+- Contrôles longs, un passage chacun seul (`cargo test -p engine --release turn_exhaustive -- --ignored --nocapture`, idem `river_exhaustive`), 4 fils : turn, 305 377 800 couples, 13 960 050 indices atteints, 0 échec, **6,6 s** ; river, 2 809 475 760 couples, 123 156 254 indices atteints, 0 échec, **53,1 s**.
+- Coût d'`index` (`cargo test -p engine --release index_timing -- --ignored --nocapture`, un fil, 2²⁰ mains de 7 cartes au hasard × 20) : 82 à 87 ns par appel sur trois passages (10⁹ appels ≈ 85 s sur un fil).
+- `cargo test --workspace` (debug) : vert, moteur 110 passés, 11 ignorés ; `--release` : vert, moteur 115 passés, 6 ignorés ; clippy `--all-targets -D warnings`, `fmt --check`, `cargo build -p engine --no-default-features` propres.
 
 Reste : revue indépendante.
 

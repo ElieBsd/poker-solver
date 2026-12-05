@@ -121,7 +121,6 @@ pub fn equity_vs_uniform(i: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::Card;
     use crate::classes::class_from_label;
 
     #[test]

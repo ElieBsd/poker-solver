@@ -155,7 +155,6 @@ pub fn category(r: HandRank) -> Category {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::Card;
     use crate::selftest;
     use proptest::prelude::*;
 
@@ -221,6 +220,17 @@ mod tests {
         ] {
             assert_eq!(category(eval(&cards(h))), cat, "{h}");
         }
+    }
+
+    #[test]
+    fn six_card_hands() {
+        // Couleur et une carte d'une autre couleur.
+        assert_eq!(category(eval(&cards("Ah Kh 9h 5h 3h 2c"))), Category::Flush);
+        // Deux brelans : full, brelan le plus haut d'abord (neuf par les trois).
+        let two_trips = eval(&cards("9c 9d 9h 3s 3c 3h"));
+        assert_eq!(category(two_trips), Category::FullHouse);
+        assert_eq!(two_trips, eval(&cards("9s 9d 9h 3d 3c 2h")));
+        assert!(two_trips > eval(&cards("3d 3c 3h 9c 9d 2h")));
     }
 
     #[test]

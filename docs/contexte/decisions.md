@@ -157,3 +157,10 @@ Format : date, quoi, pourquoi.
 - `Check.name` du contrôle 7 cartes : libellé de la spec § 13.1 (« Mains de 7 cartes par catégorie »), destiné à la page « État » ; `detail` donne les comptes obtenus et attendus, le nombre de fils et la durée.
 - `eval_timing` vérifie la cible de 20 millions d'évaluations par seconde (assertion en release seulement), avec `#[ignore = "timing"]` comme le `timing` du tapis/passe.
 - `class_matchup_equity` répartit les couples de combos entre les fils (`std::thread::scope`) : 48 énumérations complètes pour le test `enumeration_matches_exact_txt`, environ 1 s en release sur 4 fils.
+
+## 2026-12-05 : tâche 2 (1.2), indexeur d'isomorphisme
+
+- **Implémentation propre de l'idée de Waugh (2013)**, pas une copie de `hand_index.c` : par couleur, un code `h × 6 + b` (cartes privées, cartes du board) et une signature `colex(H) × C(13 − h, b) + colex(B tassé)` (B tassé : rangs de H retirés, puisqu'ils ne peuvent pas être au board dans cette couleur) ; couleurs triées par (code, signature) décroissants ; configurations (codes triés) numérotées dans l'ordre, une plage d'indices chacune, trouvée par une table de 18⁴ entrées ; groupes de couleurs de même code rangés comme multiensembles (système combinatoire), en base mixte. Pourquoi : deux tours seulement (main, board non ordonné), ce qui tient en 150 lignes ; la numérotation diffère de celle de Waugh, mais seule la bijection est exigée (spec § 13.1). Les quatre tailles de la spec sont sorties au premier passage.
+- `Indexer::new` accepte tout `board_len` de 0 à 5 (la spec ne demande que 0, 3, 4 et 5) : le code est le même, une assertion de moins à justifier. Pas d'indexeur préflop global (`Indexer::new(0)` suffit, 169 classes, construction immédiate).
+- `index` ne vérifie les cartes (doublons, longueur du board) qu'en debug : il est appelé environ 10⁹ fois par la construction de l'abstraction.
+- Test `index_timing` (`#[ignore = "timing"]`) sans assertion de seuil : mesure seule, notée dans `etat.md`.
