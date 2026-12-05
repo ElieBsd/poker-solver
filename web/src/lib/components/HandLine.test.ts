@@ -4,7 +4,7 @@ import { ApiFailure } from '../api';
 import { ctxA, ctxB, loadEngine, press, type } from '../test-utils';
 import type { HandInput } from '../types/HandInput';
 import type { SessionCtx } from '../types/SessionCtx';
-import HandLine from './HandLine.svelte';
+import HandLineHarness from './HandLineHarness.svelte';
 
 beforeAll(loadEngine);
 
@@ -15,7 +15,7 @@ function slowSave() {
 
 function setup(ctx: SessionCtx, submit = slowSave()) {
 	const onshortcut = vi.fn();
-	render(HandLine, { props: { ctx, submit, onshortcut } });
+	render(HandLineHarness, { props: { ctx, submit, onshortcut } });
 	const input = screen.getByRole('textbox') as HTMLInputElement;
 	return { input, submit, onshortcut };
 }
@@ -113,7 +113,7 @@ test('Escape clears, other shortcuts go to the page', async () => {
 test('a finished session: its reason replaces the invalid-context error', async () => {
 	const submit = slowSave();
 	const ended = 'Session terminée : il reste un seul joueur.';
-	render(HandLine, { props: { ctx: { ...ctxB, stacks: [11600, 0] }, submit, ended } });
+	render(HandLineHarness, { props: { ctx: { ...ctxB, stacks: [11600, 0] }, submit, ended } });
 	expect(screen.getByText(ended)).toBeTruthy();
 	const input = screen.getByRole('textbox') as HTMLInputElement;
 	await type(input, 's k9s a');
@@ -137,7 +137,7 @@ test('a 422 without diagnostics says nothing is saved', async () => {
 
 test('browsing a recalled line: ↑ and ↓ go to the page even on a non-empty line', async () => {
 	const onshortcut = vi.fn();
-	render(HandLine, { props: { ctx: ctxB, submit: slowSave(), onshortcut, line: 's k9s a', browsing: true } });
+	render(HandLineHarness, { props: { ctx: ctxB, submit: slowSave(), onshortcut, line: 's k9s a', browsing: true } });
 	const input = screen.getByRole('textbox') as HTMLInputElement;
 	await press(input, 'ArrowUp');
 	expect(onshortcut).toHaveBeenCalledWith('recall');

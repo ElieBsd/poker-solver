@@ -40,6 +40,18 @@ const session: SessionView = {
 	ended: null
 };
 
+// Session à 3 joueurs sans main (contexte de la main A).
+const sessionA: SessionView = {
+	...session,
+	name: 'Vendredi',
+	ctx: ctxA,
+	stacks_estimated: [false, false, false],
+	hands: [],
+	hand_count: 0
+};
+
+const N = '\u202f';
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	const hand: HandView = {
@@ -70,6 +82,21 @@ async function recall() {
 	expect(screen.getByText('Modification de la main 1')).toBeTruthy();
 	return { view, input };
 }
+
+test('the table follows the line', async () => {
+	render(Page, { props: { data: { session: sessionA } } });
+	await type(screen.getByRole('textbox') as HTMLInputElement, 'basjd450cckh7s2dx600');
+	expect(screen.getByTestId('seat-0').textContent).toContain('À parler');
+	expect(screen.getByTestId('bet-2').textContent).toContain('600');
+	expect(screen.getByRole('heading', { name: 'Relecture' })).toBeTruthy();
+});
+
+test('a recalled hand is drawn with its own context', async () => {
+	// Session HU : contexte 4 000 / 7 600 ; main rappelée en contexte B (3 600).
+	await recall();
+	expect(screen.getByTestId('bet-0').textContent).toContain(`3${N}600`);
+	expect(screen.getByTestId('seat-0').textContent).toContain('Tapis');
+});
 
 test('emptying the line leaves edit mode: the next hand is created, not overwritten', async () => {
 	const { input } = await recall();

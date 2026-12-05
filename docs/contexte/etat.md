@@ -267,8 +267,8 @@ Spec `docs/superpowers/specs/2026-12-05-interface-table-design.md` (approuvée l
 
 | # | Tâche | État |
 |---|---|---|
-| 1 | Logique pure (vue de table, édition de la ligne, montants prédéfinis) | Faite, revue en attente |
-| 2 | Table et disposition | À faire |
+| 1 | Logique pure (vue de table, édition de la ligne, montants prédéfinis) | Faite, revue approuvée |
+| 2 | Table et disposition | Faite, revue approuvée |
 | 3 | Zone de commande | À faire |
 | 4 | Bouts en bout, mesure, documentation | À faire |
 | 5 | Table compacte du résultat | À faire |
@@ -284,6 +284,18 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - `scripts/build-wasm.sh` : wasm-opt refusé par le proxy (piège connu), module non optimisé suffisant.
 
 Reste : tâches 2 à 5 (composants, page, Playwright, mesure du coût par frappe).
+
+### Tâche 2 : faite, revue en attente
+
+Fait (front seulement) : `PlayingCard.svelte` (face à 4 couleurs, dos, emplacement en creux, liserés « supposée » et « en cours »), `PokerTable.svelte` (rendu de `tableView` : rebord, feutre, plaques, mises et jetons, bouton, board, pot, total, pots annexes, mention centrale, « État avant l'erreur »), page `/s/{id}` en deux colonnes (table, panneau « Relecture ») puis ligne, guide provisoire, liste ; largeur 76 rem sur cette page. La page analyse la ligne (`parseOrError`) et la passe à `HandLine`, à la table, à la relecture et au guide. Remarques mineures de la revue de la tâche 1 réglées (`decisions.md`).
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- Rouge d'abord : `npx vitest run src/lib/components src/routes/s/\[id\]/page.test.ts` → `PokerTable.svelte` introuvable, `seat-0` et `bet-0` introuvables dans la page (2 tests en échec) ; les 12 tests de `HandLine` passent déjà par le harnais.
+- Vert : `npm test` 172 passés (14 fichiers), sortie sans avertissement ; `npm run check` 0 erreur, 0 avertissement ; `npm run build` vert.
+- Non-régression : `npm run build && PLAYWRIGHT_CHROMIUM_PATH=… npm run e2e` → 12 passés sans modification des parcours (1,4 min).
+- Contrôle visuel (serveur release en mode dev, `WEB_DIR=web/build`, Chromium 1243 par Playwright, facteur 2) à 1 440 × 900 et 1 280 × 800, mains A à 3 joueurs (flop, tapis à trois avec pots annexes) et en tête-à-tête : rien ne se chevauche ; à 1 280 × 800 la ligne, la forme canonique et le guide tiennent sans défilement (bas du guide à 687 px), pas de défilement horizontal.
+
+Reste : tâches 3 à 5.
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

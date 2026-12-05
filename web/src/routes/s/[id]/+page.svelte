@@ -1,12 +1,20 @@
-<!-- Écran de saisie (spec § 10.2). -->
+<!--
+	Écran de saisie (spec § 10.2 ; interface table § 2) : table et relecture en deux colonnes, puis
+	la ligne pleine largeur. La page analyse la ligne une fois par frappe et partage le résultat.
+-->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { getHand, getSession, patchSession, saveHand, updateHand } from '#lib/api.ts';
+	import GuideBand from '#lib/components/GuideBand.svelte';
 	import HandLine from '#lib/components/HandLine.svelte';
 	import HandList from '#lib/components/HandList.svelte';
 	import HelpPanel from '#lib/components/HelpPanel.svelte';
+	import PokerTable from '#lib/components/PokerTable.svelte';
+	import ReviewBand from '#lib/components/ReviewBand.svelte';
 	import Ribbon from '#lib/components/Ribbon.svelte';
+	import { parseOrError } from '#lib/engine.ts';
 	import type { Shortcut } from '#lib/keys.ts';
+	import { tableView } from '#lib/table.ts';
 	import type { HandInput } from '#lib/types/HandInput.ts';
 	import type { SessionCtx } from '#lib/types/SessionCtx.ts';
 
@@ -28,6 +36,12 @@
 	} | null>(null);
 	// Ligne rappelée encore intacte : ↑/↓ passent à la main précédente/suivante.
 	const browsing = $derived(editing !== null && line === editing.notation);
+	// Une main rappelée se lit (et se dessine) dans son propre contexte, jamais celui de la session.
+	const ctx = $derived(editing?.ctx ?? session.ctx);
+	// Une seule analyse par frappe, partagée par la ligne, la table, la relecture et le guide.
+	const parsed = $derived(parseOrError(ctx, line));
+	const view = $derived(tableView(ctx, line, parsed.result));
+	const record = $derived(parsed.result?.record ?? null);
 	let help = $state(false);
 	let pageError = $state('');
 	let handLine: HandLine;
@@ -139,16 +153,32 @@
 
 <Ribbon {session} />
 
+<div class="grid">
+	<div class="table-cell">
+		{#if view}<PokerTable {view} />{/if}
+	</div>
+	<aside class="review-panel">
+		<h2>Relecture</h2>
+		<ReviewBand {record} />
+	</aside>
+</div>
+
 <HandLine
 	bind:this={handLine}
 	bind:line
-	ctx={editing?.ctx ?? session.ctx}
+	result={parsed.result}
+	parseError={parsed.error}
 	{submit}
 	{onshortcut}
 	{browsing}
 	ended={editing ? '' : (session.ended ?? '')}
 	note={editing ? `Modification de la main ${editing.seq}` : ''}
 />
+
+<!-- Provisoire : remplacé par la zone de commande (lot interface table, tâche 3). -->
+<div class="guide-panel">
+	<GuideBand expect={parsed.result?.expect ?? null} {ctx} {record} />
+</div>
 
 {#if pageError}<p class="error" role="alert">{pageError}</p>{/if}
 
@@ -159,5 +189,39 @@
 <style>
 	.back {
 		margin: 0 0 0.75rem;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 340px;
+		gap: 24px;
+		margin-bottom: 0.75rem;
+	}
+	.review-panel {
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--panel);
+		padding: 0.6rem 0;
+		max-height: clamp(280px, 42vh, 410px);
+		overflow-y: auto;
+		font-variant-numeric: tabular-nums;
+	}
+	.review-panel h2 {
+		margin: 0 0.9rem 0.3rem;
+		font-size: 0.78rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--muted);
+		font-weight: 600;
+	}
+	/* Le bandeau garde ses textes ; dans le panneau, ni filet ni marge en haut. */
+	.review-panel :global(.review) {
+		border-bottom: none;
+		padding-top: 0;
+	}
+	.guide-panel {
+		margin-top: 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--panel);
 	}
 </style>

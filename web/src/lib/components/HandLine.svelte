@@ -1,24 +1,25 @@
 <!--
-	Ligne de saisie (spec § 10.2) : texte brut, `parseLine` à chaque changement, forme canonique,
-	diagnostics soulignés, relecture et guide. Aucun conseil : seule la page affiche, après
-	validation, le résumé des mains enregistrées.
+	Ligne de saisie (spec § 10.2) : texte brut, forme canonique, diagnostics soulignés. L'analyse
+	(`parseOrError`, une par frappe) est faite par la page, qui la partage avec la table, la
+	relecture et le guide. Aucun conseil : seule la page affiche, après validation, le résumé des
+	mains enregistrées.
 -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { ApiFailure } from '#lib/api.ts';
-	import { parseLine } from '#lib/engine.ts';
 	import { digitFromKey, shortcutFromKey, type Shortcut } from '#lib/keys.ts';
 	import { insertText, underline, visibleDiagnostics } from '#lib/line.ts';
 	import type { Diagnostic } from '#lib/types/Diagnostic.ts';
 	import type { HandInput } from '#lib/types/HandInput.ts';
-	import type { SessionCtx } from '#lib/types/SessionCtx.ts';
-	import GuideBand from './GuideBand.svelte';
-	import ReviewBand from './ReviewBand.svelte';
+	import type { ParseResult } from '#lib/types/ParseResult.ts';
 
 	type Props = {
-		ctx: SessionCtx;
 		/** Texte tapé ; la page le remplit pour ↑ et Ctrl+D. */
 		line?: string;
+		/** `parseLine(ctx, line)` de la page ; `null` si l'analyse a levé (voir `parseError`). */
+		result: ParseResult | null;
+		/** Message de l'exception de `parseLine` (module non chargé, contexte illisible), sinon ''. */
+		parseError: string;
 		/** Enregistre (ou modifie) la main ; lève `ApiFailure` en cas de refus. */
 		submit: (input: HandInput) => Promise<unknown>;
 		/** Raccourcis traités par la page (Échap vide déjà la ligne ici). */
@@ -32,8 +33,9 @@
 	};
 
 	let {
-		ctx,
 		line = $bindable(''),
+		result,
+		parseError,
 		submit,
 		onshortcut = () => {},
 		note = '',
@@ -50,14 +52,6 @@
 	let serverDiagnostics = $state<Diagnostic[] | null>(null);
 	let failure = $state('');
 
-	const parsed = $derived.by(() => {
-		try {
-			return { result: parseLine(ctx, line), error: '' };
-		} catch (e) {
-			return { result: null, error: e instanceof Error ? e.message : String(e) };
-		}
-	});
-	const result = $derived(parsed.result);
 	const shown = $derived(
 		(
 			serverDiagnostics ?? (result ? visibleDiagnostics(line, result.diagnostics, revealAll) : [])
@@ -191,7 +185,7 @@
 	{#if result && line.trim() !== ''}
 		<div class="canonical mono">{result.canonical}</div>
 	{/if}
-	{#if ended || shown.length > 0 || failure || parsed.error || incomplete}
+	{#if ended || shown.length > 0 || failure || parseError || incomplete}
 		<ul class="messages" role="alert">
 			{#if ended}<li class="error">{ended}</li>{/if}
 			{#each shown as d, i (i)}
@@ -199,11 +193,9 @@
 			{/each}
 			{#if incomplete}<li class="warning">Ligne incomplète : rien n'est enregistré.</li>{/if}
 			{#if failure}<li class="error">{failure}</li>{/if}
-			{#if parsed.error}<li class="error">{parsed.error}</li>{/if}
+			{#if parseError}<li class="error">{parseError}</li>{/if}
 		</ul>
 	{/if}
-	<ReviewBand record={result?.record ?? null} />
-	<GuideBand expect={result?.expect ?? null} {ctx} record={result?.record ?? null} />
 </div>
 
 <style>
@@ -218,6 +210,9 @@
 		gap: 0.5rem;
 		padding: 0.6rem 0.9rem;
 		border-bottom: 1px solid var(--border);
+	}
+	.entry > :last-child {
+		border-bottom: none;
 	}
 	.line.saving {
 		opacity: 0.6;
