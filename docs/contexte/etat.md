@@ -115,7 +115,9 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - `cargo test -p engine -- cfr games` (debug) : 18 passés, 5 ignorés (« release ») ; `--release` : 23 passés en 7,0 s.
 - `cargo test --workspace` (debug) : vert, moteur 144 passés, 23 ignorés ; `--release` : vert, moteur 159 passés, 8 ignorés ; clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` propres.
 
-Reste : revue indépendante. Pour la tâche 7 : mesurer la précision des sommes `f32` à grand nombre de visites (`pieges.md`).
+Revue indépendante : conforme à la spec ; une remarque importante corrigée (reprise depuis un point de contrôle sans seconde paire de tables, pic de mémoire divisé par deux).
+
+Points ouverts : pour la tâche 7, mesurer la précision des sommes `f32` à grand nombre de visites (`pieges.md`). **Pour le jalon à 3 joueurs** : la moyenne du MCCFR à 3 sièges est biaisée (moyenne simple aux nœuds des autres sièges, dont le poids contient la portée du troisième siège ; le test Kuhn 3 dépend de la graine, une sur huit hors tolérance) ; il faudra peut-être une moyenne complète à la OpenSpiel (« full averaging »).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

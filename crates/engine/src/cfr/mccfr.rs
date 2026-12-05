@@ -128,11 +128,19 @@ impl<'g, G: Game> Mccfr<'g, G> {
                 format!("point de contrôle écrit avec {saved:?}, demandé {opts:?}"),
             ));
         }
-        let mut m = Mccfr::new(game, opts);
-        m.tables = tables;
-        m.iteration = header.iteration;
-        m.rngs = header.rngs;
-        Ok(m)
+        // Structure construite directement (pas par `new`) : une seconde paire de tables, mise à
+        // zéro puis jetée, doublerait le pic de mémoire à la reprise.
+        assert!(
+            (2..=MAX_SEATS).contains(&game.num_players()),
+            "2 ou 3 sièges"
+        );
+        Ok(Mccfr {
+            game,
+            opts,
+            tables,
+            iteration: header.iteration,
+            rngs: header.rngs,
+        })
     }
 }
 
