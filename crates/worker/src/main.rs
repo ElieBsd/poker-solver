@@ -34,8 +34,9 @@ enum Command {
         /// Adresse du serveur (https://… dans le tailnet).
         #[arg(long)]
         server: String,
-        /// Jeton de l'ouvrier (WORKER_TOKENS du serveur).
-        #[arg(long)]
+        /// Jeton de l'ouvrier (WORKER_TOKENS du serveur) ; de préférence par la variable
+        /// WORKER_TOKEN (absent de l'historique du shell et de la liste des processus).
+        #[arg(long, env = "WORKER_TOKEN", hide_env_values = true)]
         token: String,
         /// Nom de l'ouvrier, celui associé au jeton.
         #[arg(long)]
@@ -55,6 +56,9 @@ enum Command {
         /// Attente avant de réessayer une requête sans réponse (s).
         #[arg(long, default_value_t = 5.0, hide = true)]
         retry_s: f64,
+        /// Plafond de l'attente entre deux essais (s).
+        #[arg(long, default_value_t = 300.0, hide = true)]
+        max_retry_s: f64,
     },
     /// Calcule une profondeur hors ligne, sans serveur.
     Solve {
@@ -79,9 +83,11 @@ enum Command {
     },
     /// Re-téléverse toutes les solutions de la copie locale (idempotent).
     PushMirror {
+        /// Adresse du serveur.
         #[arg(long)]
         server: String,
-        #[arg(long)]
+        /// Jeton de l'ouvrier ; de préférence par la variable WORKER_TOKEN.
+        #[arg(long, env = "WORKER_TOKEN", hide_env_values = true)]
         token: String,
     },
 }
@@ -141,6 +147,7 @@ fn main() -> ExitCode {
             abstraction,
             heartbeat_s,
             retry_s,
+            max_retry_s,
         } => (|| {
             if threads == 0 {
                 return Err("Au moins un fil (--threads).".into());
@@ -157,6 +164,7 @@ fn main() -> ExitCode {
                 abstraction,
                 heartbeat: seconds(heartbeat_s),
                 retry: seconds(retry_s),
+                max_retry: seconds(max_retry_s),
                 selftest: selftest_report,
             };
             run(&opts, &interrupt).map(|()| ExitCode::SUCCESS)

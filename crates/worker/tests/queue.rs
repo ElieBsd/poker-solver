@@ -2,6 +2,7 @@
 //! lancé dans le test sur 127.0.0.1:0 (base en mémoire, abstraction triviale, bail court), binaire
 //! `worker` lancé comme sous-processus.
 
+use axum::response::IntoResponse;
 use engine::preflop::{
     PreflopSolution, SolveSpec, Stability, TreeConfig, min_ram_mb, sha256_hex, solver_key,
 };
@@ -16,6 +17,8 @@ use std::time::{Duration, Instant};
 
 const TOKEN: &str = "jeton-mac";
 const NAME: &str = "mac";
+/// Second ouvrier, qui téléverse « à côté » (test du 409).
+const OTHER_TOKEN: &str = "jeton-pc";
 /// Délai maximal d'attente d'une condition (binaire en debug, machine chargée).
 const WAIT: Duration = Duration::from_secs(120);
 
@@ -37,6 +40,24 @@ struct TestServer {
     state: AppState,
     url: String,
     solutions_dir: PathBuf,
+    outage: Arc<Outage>,
+}
+
+/// Panne simulée : nombre de requêtes de téléversement et de fin de job auxquelles le serveur
+/// répond encore 503 (couche ajoutée au routeur par le test).
+#[derive(Default)]
+struct Outage {
+    uploads: AtomicU32,
+    completes: AtomicU32,
+}
+
+impl Outage {
+    /// Consomme une réponse 503 de `counter` s'il en reste.
+    fn take(counter: &AtomicU32) -> bool {
+        counter
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .is_ok()
+    }
 }
 
 impl Drop for TestServer {
@@ -55,7 +76,10 @@ impl TestServer {
             web_dir: "does-not-exist".into(),
             auth_mode: AuthMode::Dev,
             allowed_logins: Vec::new(),
-            worker_tokens: vec![(NAME.into(), TOKEN.into())],
+            worker_tokens: vec![
+                (NAME.into(), TOKEN.into()),
+                ("pc".into(), OTHER_TOKEN.into()),
+            ],
             solutions_dir: solutions_dir.clone(),
             solver_abstraction: abstraction.into(),
             lease_s,
@@ -66,13 +90,29 @@ impl TestServer {
             .enable_all()
             .build()
             .unwrap();
+        let outage = Arc::new(Outage::default());
+        let fault = outage.clone();
         let (state, addr) = rt.block_on(async {
             prepare_solutions_dir(&config.solutions_dir).unwrap();
             let db = open_db(&config.database_url).await.unwrap();
             let state = AppState::start(db, config).await;
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
-            let app = build_app(state.clone());
+            let app = build_app(state.clone()).layer(axum::middleware::from_fn(
+                move |req: axum::extract::Request, next: axum::middleware::Next| {
+                    let path = req.uri().path().to_string();
+                    let refused = (path.starts_with("/api/worker/solutions/")
+                        && Outage::take(&fault.uploads))
+                        || (path.ends_with("/complete") && Outage::take(&fault.completes));
+                    async move {
+                        if refused {
+                            axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response()
+                        } else {
+                            next.run(req).await
+                        }
+                    }
+                },
+            ));
             tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
             (state, addr)
         });
@@ -81,6 +121,7 @@ impl TestServer {
             state,
             url: format!("http://{addr}"),
             solutions_dir,
+            outage,
         }
     }
 
@@ -186,7 +227,17 @@ impl Drop for WorkerProc {
 
 impl WorkerProc {
     fn spawn(args: &[&str]) -> WorkerProc {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_worker"))
+        WorkerProc::spawn_env(args, None)
+    }
+
+    /// `token` : passé par la variable `WORKER_TOKEN` (sinon la variable est retirée).
+    fn spawn_env(args: &[&str], token: Option<&str>) -> WorkerProc {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_worker"));
+        match token {
+            Some(t) => cmd.env("WORKER_TOKEN", t),
+            None => cmd.env_remove("WORKER_TOKEN"),
+        };
+        let mut child = cmd
             .args(args)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -212,27 +263,35 @@ impl WorkerProc {
 
     /// `worker run` en abstraction triviale, heartbeat toutes les 0,3 s.
     fn run(server: &TestServer, data: &Path) -> WorkerProc {
-        WorkerProc::spawn(&[
-            "run",
-            "--server",
-            &server.url,
-            "--token",
-            TOKEN,
-            "--name",
-            NAME,
-            "--threads",
-            "1",
-            "--ram-mb",
-            "4000",
-            "--abstraction",
-            "trivial",
-            "--data-dir",
-            data.to_str().unwrap(),
-            "--heartbeat-s",
-            "0.3",
-            "--retry-s",
-            "0.2",
-        ])
+        WorkerProc::run_with(server, data, "0.3")
+    }
+
+    /// `worker run`, jeton par `WORKER_TOKEN`, heartbeat toutes les `heartbeat_s` secondes.
+    fn run_with(server: &TestServer, data: &Path, heartbeat_s: &str) -> WorkerProc {
+        WorkerProc::spawn_env(
+            &[
+                "run",
+                "--server",
+                &server.url,
+                "--name",
+                NAME,
+                "--threads",
+                "1",
+                "--ram-mb",
+                "4000",
+                "--abstraction",
+                "trivial",
+                "--data-dir",
+                data.to_str().unwrap(),
+                "--heartbeat-s",
+                heartbeat_s,
+                "--retry-s",
+                "0.2",
+                "--max-retry-s",
+                "0.4",
+            ],
+            Some(TOKEN),
+        )
     }
 
     fn output(&self) -> String {
@@ -628,6 +687,7 @@ fn selftest_job_reports_result() {
         abstraction: Arc::new(engine::abstraction::TrivialAbstraction),
         heartbeat: Duration::from_millis(300),
         retry: Duration::from_millis(200),
+        max_retry: Duration::from_millis(400),
         selftest: fake_selftest,
     };
     let interrupt = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -647,5 +707,98 @@ fn selftest_job_reports_result() {
     // Interruption : la boucle sort après la revendication en cours.
     interrupt.store(true, Ordering::Relaxed);
     runner.join().unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// Critère du contrôleur : un 409 au `complete` (job réglé par la solution d'un autre ouvrier
+/// pendant le calcul) efface le point de contrôle, que personne ne reprendra.
+#[test]
+fn complete_conflict_removes_checkpoint() {
+    let server = TestServer::start(30.0, "trivial");
+    let data = temp_dir("conflict");
+    let id = server.insert_job(&tiny_spec(1.5));
+    let ck = job_checkpoint_dir(&data, &server, 6.0);
+    // Pas de heartbeat pendant le calcul : l'ouvrier n'apprend rien avant son `complete`.
+    let w = WorkerProc::run_with(&server, &data, "600");
+    wait_for("calcul commencé", &w, || !checkpoints(&ck).is_empty());
+    let bytes = PreflopSolution::uniform(6.0, &TreeConfig::v1(), "trivial").encode();
+    let other = worker::client::Client::new(&server.url, OTHER_TOKEN)
+        .upload(&sha256_hex(&bytes), &bytes)
+        .unwrap();
+    assert!(other.created);
+    assert_eq!(server.job_state(id), "done");
+    wait_for("409 au complete", &w, || {
+        w.output().contains("n'est plus attribué à cet ouvrier")
+    });
+    assert!(!ck.exists(), "point de contrôle effacé\n{}", w.output());
+    // Notre solution est téléversée quand même (copie locale et ligne), le job reste celui de pc.
+    assert_eq!(server.count("solutions"), 2);
+    assert_eq!(local_solutions(&data).len(), 1);
+    assert_eq!(server.job(id)["solution_id"], other.id);
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// Panne du serveur à la fin d'un calcul (503 au téléversement puis au `complete`, plus long que
+/// le bail) : la solution est livrée une fois, sans recalcul.
+#[test]
+fn outage_at_the_end_delivers_once() {
+    let server = TestServer::start(2.0, "trivial");
+    let data = temp_dir("outage");
+    // Plus de réponses 503 que les 5 essais d'avant la correction ; 0,2 + 7 × 0,4 = 3 s d'attente
+    // pour chaque route : le bail de 2 s expire avant la fin.
+    server.outage.uploads.store(8, Ordering::SeqCst);
+    server.outage.completes.store(8, Ordering::SeqCst);
+    let id = server.insert_job(&tiny_spec(1.0));
+    let w = WorkerProc::run(&server, &data);
+    // Le bail expire pendant la panne ; le téléversement règle alors le job revenu en file, et
+    // le `complete` rejoué avec la même solution est accepté.
+    wait_for("job fini", &w, || {
+        w.output().contains(&format!("Job {id} terminé"))
+    });
+    assert_eq!(server.job_state(id), "done");
+    let out = w.output();
+    assert_eq!(server.outage.uploads.load(Ordering::SeqCst), 0);
+    assert_eq!(server.outage.completes.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        out.matches("Téléversement : réponse 503").count(),
+        8,
+        "{out}"
+    );
+    assert_eq!(out.matches("Fin du job : réponse 503").count(), 8, "{out}");
+    // Un seul calcul, une seule solution, une seule tentative.
+    assert_eq!(out.matches(&format!("Job {id} (")).count(), 1, "{out}");
+    assert_eq!(server.count("solutions"), 1);
+    assert_eq!(local_solutions(&data).len(), 1);
+    assert_eq!(server.job(id)["attempts"], 1);
+    let ck = job_checkpoint_dir(&data, &server, 6.0);
+    wait_for("point de contrôle effacé", &w, || !ck.exists());
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// Ctrl+C pendant une panne au téléversement : sortie, solution gardée pour `push-mirror`.
+#[test]
+fn ctrl_c_during_outage_keeps_solution() {
+    let server = TestServer::start(2.0, "trivial");
+    let data = temp_dir("outage-ctrlc");
+    server.outage.uploads.store(u32::MAX, Ordering::SeqCst);
+    let id = server.insert_job(&tiny_spec(0.5));
+    let mut w = WorkerProc::run(&server, &data);
+    wait_for("téléversement refusé", &w, || {
+        w.output().contains("Téléversement : réponse 503")
+    });
+    sigint(&w);
+    assert!(w.wait_exit().success(), "{}", w.output());
+    std::thread::sleep(Duration::from_millis(100));
+    let out = w.output();
+    assert!(out.contains("à téléverser par worker push-mirror"), "{out}");
+    assert_eq!(local_solutions(&data).len(), 1);
+    assert_eq!(server.count("solutions"), 0);
+    assert_eq!(server.job_state(id), "queued");
+    // La copie locale part ensuite par push-mirror, une fois le serveur rétabli.
+    server.outage.uploads.store(0, Ordering::SeqCst);
+    let (ok, out) = push_mirror(&server, &data);
+    assert!(ok, "{out}");
+    assert_eq!(server.count("solutions"), 1);
+    assert_eq!(server.job_state(id), "done");
     let _ = std::fs::remove_dir_all(&data);
 }

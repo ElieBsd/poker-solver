@@ -10,8 +10,11 @@ use serde_json::Value;
 use std::fmt;
 use std::time::Duration;
 
-/// Plafond d'une requête : la revendication attend jusqu'à `CLAIM_WAIT_S` (30 s) côté serveur.
-const TIMEOUT: Duration = Duration::from_secs(120);
+/// Plafond de la revendication : elle attend jusqu'à `CLAIM_WAIT_S` (30 s) côté serveur.
+const CLAIM_TIMEOUT: Duration = Duration::from_secs(120);
+/// Plafond des autres requêtes (heartbeat, téléversement d'une solution de moins de 1 Mo, fin) :
+/// un serveur muet est vite remarqué, Ctrl+C et la fin du calcul aussi.
+const TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Debug, Serialize)]
 pub struct WorkerHello {
@@ -112,9 +115,21 @@ impl Client {
     }
 
     fn post(&self, path: &str, body: &impl Serialize) -> Result<Resp, HttpError> {
+        self.post_within(path, body, TIMEOUT)
+    }
+
+    fn post_within(
+        &self,
+        path: &str,
+        body: &impl Serialize,
+        timeout: Duration,
+    ) -> Result<Resp, HttpError> {
         Self::check(
             self.agent
                 .post(self.url(path))
+                .config()
+                .timeout_global(Some(timeout))
+                .build()
                 .header("Authorization", &self.auth)
                 .send_json(body),
         )
@@ -128,7 +143,7 @@ impl Client {
 
     /// Revendication (long-polling côté serveur) : `None` si aucun job (204).
     pub fn claim(&self, hello: &WorkerHello) -> Result<Option<ClaimedJob>, HttpError> {
-        let resp = self.post("/claim", hello)?;
+        let resp = self.post_within("/claim", hello, CLAIM_TIMEOUT)?;
         if resp.status().as_u16() == 204 {
             return Ok(None);
         }

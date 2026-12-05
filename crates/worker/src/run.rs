@@ -11,7 +11,9 @@
 //! le dossier, le moteur ne reprend que pour le même jeu, les mêmes fils et la même graine.
 
 use crate::client::{ClaimedJob, Client, HttpError, WorkerHello};
-use crate::solve::{ProgressLog, progress_json, remove_checkpoint, solution_from, summary};
+use crate::solve::{
+    ProgressLog, duration, progress_json, remove_checkpoint, solution_from, summary,
+};
 use crate::{DataDir, dir_name, write_atomic};
 use engine::abstraction::Bucketer;
 use engine::preflop::{SolveSpec, TreeConfig, sha256_hex, solve_preflop, solver_key};
@@ -25,8 +27,9 @@ use std::time::{Duration, Instant};
 
 /// Attente entre deux regards sur le calcul (fin, interruption, heartbeat dû).
 const POLL: Duration = Duration::from_millis(50);
-/// Essais d'une requête qui échoue faute de serveur (ou 5xx) avant d'abandonner.
-const TRIES: u32 = 5;
+/// Durée minimale d'un tour de revendication sans job : un serveur qui répond 204 tout de suite
+/// (`CLAIM_WAIT_S` nul) n'est pas sollicité en boucle.
+const MIN_CLAIM_CYCLE: Duration = Duration::from_secs(2);
 /// Fichier de la spécification effective dans le dossier de point de contrôle.
 const SPEC_FILE: &str = "spec.json";
 
@@ -43,8 +46,11 @@ pub struct RunOptions {
     pub abstraction: Arc<dyn Bucketer>,
     /// Intervalle des heartbeats (30 s ; moins dans les tests).
     pub heartbeat: Duration,
-    /// Attente avant de réessayer une requête qui a échoué faute de serveur.
+    /// Attente avant de réessayer une requête qui a échoué faute de serveur (revendication ;
+    /// première attente des autres requêtes, doublée ensuite jusqu'à `max_retry`).
     pub retry: Duration,
+    /// Plafond de l'attente entre deux essais (5 min ; moins dans les tests).
+    pub max_retry: Duration,
     pub selftest: SelftestFn,
 }
 
@@ -144,22 +150,24 @@ pub fn run(opts: &RunOptions, interrupt: &AtomicBool) -> Result<(), String> {
 }
 
 impl Worker<'_> {
-    /// Requête réessayée (`TRIES` fois, `retry` entre deux) tant qu'elle échoue faute de serveur.
+    /// Requête réessayée tant qu'elle échoue faute de serveur (transport, 5xx), attente doublée
+    /// de `retry` à `max_retry`. Rend la dernière erreur sur un 4xx (définitif) ou, après un
+    /// dernier essai, sur une interruption : une erreur non définitive veut dire « interrompu ».
     fn retrying<T>(
         &self,
         what: &str,
         f: impl Fn() -> Result<T, HttpError>,
     ) -> Result<T, HttpError> {
-        let mut attempt = 1;
+        let mut wait = self.opts.retry;
         loop {
             match f() {
-                Err(e) if !is_final(&e) && attempt < TRIES => {
+                Err(e) if !is_final(&e) && !self.interrupt.load(Ordering::Relaxed) => {
                     eprintln!(
-                        "{what} : {e} ; nouvel essai dans {} s.",
-                        self.opts.retry.as_secs_f64()
+                        "{what} : {e} ; nouvel essai dans {}.",
+                        duration(wait.as_secs_f64())
                     );
-                    std::thread::sleep(self.opts.retry);
-                    attempt += 1;
+                    sleep_unless(self.interrupt, wait);
+                    wait = (wait * 2).min(self.opts.max_retry.max(self.opts.retry));
                 }
                 r => return r,
             }
@@ -191,6 +199,7 @@ impl Worker<'_> {
                 println!("Arrêt de l'ouvrier.");
                 return Ok(());
             }
+            let asked = Instant::now();
             let job = match self.client.claim(&hello) {
                 Ok(Some(job)) => job,
                 Ok(None) => {
@@ -198,6 +207,10 @@ impl Worker<'_> {
                         println!("En attente d'un job…");
                         idle = true;
                     }
+                    sleep_unless(
+                        self.interrupt,
+                        MIN_CLAIM_CYCLE.saturating_sub(asked.elapsed()),
+                    );
                     continue;
                 }
                 Err(e) if is_final(&e) => return Err(format!("Revendication refusée : {e}.")),
@@ -389,18 +402,28 @@ impl Worker<'_> {
         if let Err(e) = write_atomic(&local, &bytes) {
             eprintln!("Copie locale {} impossible : {e}.", local.display());
         }
-        if let Err(e) = self.retrying("Téléversement", || self.client.upload(&sha, &bytes)) {
-            eprintln!(
-                "Téléversement de la solution impossible : {e} ; elle reste dans {} (worker \
-                 push-mirror).",
-                local.display()
-            );
-            if is_final(&e) {
+        // Serveur muet ou en erreur 5xx : téléversement et fin réessayés sans limite (un calcul
+        // fini ne se refait pas) ; seuls un refus (4xx) ou Ctrl+C les arrêtent.
+        match self.retrying("Téléversement", || self.client.upload(&sha, &bytes)) {
+            Ok(_) => {}
+            Err(e) if is_final(&e) => {
+                eprintln!(
+                    "Solution refusée par le serveur : {e} ; elle reste dans {}.",
+                    local.display()
+                );
                 self.fail(job, &format!("Solution refusée par le serveur : {e}."));
-            } else {
-                self.release(job);
+                return self.after_job();
             }
-            return self.after_job();
+            Err(e) => {
+                println!(
+                    "Arrêt pendant le téléversement ({e}) : solution gardée dans {}, à \
+                     téléverser par worker push-mirror ; point de contrôle gardé dans {}.",
+                    local.display(),
+                    ck.display()
+                );
+                self.release(job);
+                return Flow::Exit;
+            }
         }
         match self.retrying("Fin du job", || {
             self.client.complete(job.id, Some(&sha), None)
@@ -413,15 +436,25 @@ impl Worker<'_> {
                     summary(&stats)
                 );
             }
-            Err(HttpError::Status(409, m)) => println!(
-                "Job {} : solution téléversée, mais le job n'est plus attribué à cet ouvrier \
-                 ({m}) ; point de contrôle gardé dans {}.",
+            // Job réattribué ou déjà réglé : notre téléversement a réglé les jobs de la
+            // profondeur, personne ne reprendra ce point de contrôle.
+            Err(HttpError::Status(409, m)) => {
+                remove_checkpoint(&ck);
+                println!(
+                    "Job {} : solution {sha} téléversée, mais le job n'est plus attribué à cet \
+                     ouvrier ({m}) ; point de contrôle effacé.",
+                    job.id
+                );
+            }
+            Err(e) if is_final(&e) => eprintln!(
+                "Job {} : solution téléversée, fin refusée ({e}) ; point de contrôle gardé \
+                 dans {}.",
                 job.id,
                 ck.display()
             ),
-            Err(e) => eprintln!(
-                "Job {} : solution téléversée, fin non signalée ({e}) ; point de contrôle gardé \
-                 dans {}.",
+            Err(e) => println!(
+                "Arrêt : solution {sha} téléversée, fin du job {} non signalée ({e}) ; il \
+                 reviendra en file à l'expiration du bail ; point de contrôle gardé dans {}.",
                 job.id,
                 ck.display()
             ),
