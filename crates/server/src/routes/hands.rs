@@ -2,8 +2,10 @@
 //!
 //! Le pool n'a qu'UNE connexion : on ne la tient jamais pendant l'analyse. Ordre suivi par
 //! `create` et `update` : lecture courte (contexte), `parse_line`, analyse dans
-//! `spawn_blocking`, puis une transaction qui relit ce dont elle a besoin (`seq`, dernière main,
-//! état de session) et écrit main, décisions et état de session.
+//! `spawn_blocking` (bibliothèque préflop du moment), puis une transaction qui relit ce dont elle
+//! a besoin (`seq`, dernière main, état de session) et écrit main, décisions et état de session.
+//! Si la bibliothèque a changé pendant ce temps, une ré-analyse est demandée : la ré-analyse
+//! déclenchée par ce changement a pu passer sur la main avant son écriture.
 
 use super::sessions::load_ctx;
 use super::{ApiJson, ApiPath, enum_from_name, enum_name, from_json, internal, to_json};
@@ -16,11 +18,13 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use engine::analysis::{DecisionAnalysis, NoLibrary, analyse_hand};
+use engine::analysis::{DecisionAnalysis, analyse_hand};
 use engine::notation::{HandRecord, SessionCtx, parse_line};
+use engine::preflop::Library;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 fn hand_not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "Main introuvable.")
@@ -39,6 +43,17 @@ struct Prepared {
     /// brouillon invalide).
     record: Option<HandRecord>,
     decisions: Vec<DecisionAnalysis>,
+    /// Bibliothèque de l'analyse.
+    library: Arc<Library>,
+}
+
+impl Prepared {
+    /// À appeler après l'écriture : bibliothèque remplacée depuis l'analyse → ré-analyse.
+    fn reanalyse_if_stale(&self, state: &AppState) {
+        if !self.decisions.is_empty() && !Arc::ptr_eq(&self.library, &state.library.get()) {
+            state.reanalysis.request();
+        }
+    }
 }
 
 /// `parse_line`, puis analyse (hors brouillon) dans `spawn_blocking`, sans connexion tenue.
@@ -55,12 +70,13 @@ async fn prepare(
         };
         return Err((StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response());
     }
+    let library = state.library.get();
     let decisions = match (&record, input.draft) {
         (Some(r), false) => {
-            let (r, solver) = (r.clone(), state.solver.clone());
+            let (r, solver, lib) = (r.clone(), state.solver.clone(), library.clone());
             tokio::task::spawn_blocking(move || {
                 let mut source = &*solver;
-                analyse_hand(&r, &mut source, &NoLibrary)
+                analyse_hand(&r, &mut source, &*lib)
             })
             .await
             .map_err(|e| internal(e).into_response())?
@@ -73,6 +89,7 @@ async fn prepare(
         is_draft: input.draft,
         record,
         decisions,
+        library,
     })
 }
 
@@ -130,6 +147,7 @@ pub async fn create(
     }
     let view = load_hand(&mut tx, id).await?.ok_or_else(hand_not_found)?;
     tx.commit().await.map_err(internal)?;
+    prepared.reanalyse_if_stale(&state);
     Ok((StatusCode::CREATED, Json(view)))
 }
 
@@ -211,6 +229,7 @@ pub async fn update(
     }
     let view = load_hand(&mut tx, id).await?.ok_or_else(hand_not_found)?;
     tx.commit().await.map_err(internal)?;
+    prepared.reanalyse_if_stale(&state);
     Ok(Json(view))
 }
 
@@ -276,7 +295,7 @@ async fn save_state(
     Ok(())
 }
 
-async fn insert_decisions(
+pub(crate) async fn insert_decisions(
     conn: &mut SqliteConnection,
     hand_id: i64,
     decisions: &[DecisionAnalysis],
@@ -512,5 +531,19 @@ mod tests {
         let written = vec![plain, decision(1)];
         insert_decisions(&mut conn, 1, &written).await.unwrap();
         assert_eq!(load_decisions(&mut conn, 1).await.unwrap(), written);
+        // Ligne écrite par le jalon 1.1 : colonnes de l'arbre nulles (pas même `[]`).
+        sqlx::query(
+            "INSERT INTO decisions (hand_id, idx, street, seat, played, quality, hero_class, \
+                                    reason, engine_version) \
+             VALUES (1, 2, 'Preflop', 0, 'jam', 'NoReference', 'K9s', 'r', 'v')",
+        )
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        let old = load_decisions(&mut conn, 1).await.unwrap().pop().unwrap();
+        assert_eq!(old.idx, 2);
+        assert!(old.details.is_empty() && old.actions.is_empty() && old.best.is_empty());
+        assert_eq!((old.stability_bb, old.tree_path.as_deref()), (None, None));
+        assert_eq!((old.node, old.quality), (None, Quality::NoReference));
     }
 }

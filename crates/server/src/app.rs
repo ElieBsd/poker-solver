@@ -1,7 +1,9 @@
 use crate::auth::require_login;
 use crate::config::Config;
 use crate::error::ApiError;
-use crate::routes::{export, hands, jobs, pushfold, sessions, status, worker};
+use crate::library::{LibraryState, load_all};
+use crate::reanalyze::{self, Reanalysis};
+use crate::routes::{export, hands, jobs, preflop, pushfold, sessions, status, worker};
 use crate::{ENGINE_VERSION, SolverCache};
 use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
@@ -23,9 +25,15 @@ pub struct AppState {
     pub solver_key: Arc<str>,
     /// Réveille les revendications en attente quand un job entre en file.
     pub jobs_notify: Arc<Notify>,
+    /// Bibliothèque préflop de la `solver_key` courante.
+    pub library: Arc<LibraryState>,
+    /// Demandes de ré-analyse de toutes les mains.
+    pub reanalysis: Arc<Reanalysis>,
 }
 
 impl AppState {
+    /// État sans tâche de fond : bibliothèque vide, ré-analyses demandées mais jamais servies.
+    /// Le serveur passe par `start`.
     pub fn new(db: sqlx::SqlitePool, config: Config) -> AppState {
         let key = solver_key(&config.solver_abstraction, &TreeConfig::v1());
         AppState {
@@ -34,7 +42,21 @@ impl AppState {
             solver: Arc::new(SolverCache::new()),
             solver_key: key.into(),
             jobs_notify: Arc::new(Notify::new()),
+            library: Arc::new(LibraryState::new()),
+            reanalysis: Arc::new(Reanalysis::new()),
         }
+    }
+
+    /// Démarrage : bibliothèque chargée depuis `SOLUTIONS_DIR` (spec § 8.3), tâche de
+    /// ré-analyse lancée, passage demandé si les mains ont été analysées avec une autre
+    /// `solver_key` (spec § 9.8).
+    pub async fn start(db: sqlx::SqlitePool, config: Config) -> AppState {
+        let state = AppState::new(db, config);
+        let loaded = load_all(&state.db, &state.config.solutions_dir, &state.solver_key).await;
+        state.library.replace(loaded);
+        reanalyze::spawn(state.clone());
+        reanalyze::request_if_key_changed(&state).await;
+        state
     }
 }
 
@@ -57,6 +79,8 @@ pub fn build_app(state: AppState) -> Router {
             get(hands::get).put(hands::update).delete(hands::delete),
         )
         .route("/pushfold", get(pushfold::chart))
+        .route("/preflop/node", get(preflop::node))
+        .route("/reanalyze", post(preflop::reanalyze))
         .route("/export", get(export::export))
         .route("/status", get(status::get))
         .route("/jobs", post(jobs::create))

@@ -19,13 +19,14 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind(&config.bind)
         .await
         .expect("écoute sur BIND");
-    let state = AppState::new(db, config);
+    let state = AppState::start(db, config).await;
     println!(
-        "server {} sur {} (solver_key {}, solutions dans {})",
+        "server {} sur {} (solver_key {}, solutions dans {}, profondeurs chargées : {:?})",
         server::ENGINE_VERSION,
         state.config.bind,
         state.solver_key,
-        state.config.solutions_dir.display()
+        state.config.solutions_dir.display(),
+        state.library.get().depths()
     );
     axum::serve(listener, build_app(state))
         .await

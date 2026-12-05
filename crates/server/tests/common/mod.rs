@@ -44,15 +44,24 @@ pub fn test_config(auth: AuthMode, allowed: &[&str]) -> Config {
     }
 }
 
+#[allow(dead_code)]
 pub async fn spawn(auth: AuthMode, allowed: &[&str]) -> TestApp {
     spawn_with(test_config(auth, allowed)).await
 }
 
+#[allow(dead_code)]
 pub async fn spawn_with(config: Config) -> TestApp {
+    let db = open_db(&config.database_url).await.expect("open db");
+    spawn_on(db, config).await
+}
+
+/// Démarre l'application sur une base déjà ouverte (`AppState::start` : bibliothèque chargée,
+/// ré-analyse de fond lancée).
+#[allow(dead_code)]
+pub async fn spawn_on(db: sqlx::SqlitePool, config: Config) -> TestApp {
     prepare_solutions_dir(&config.solutions_dir).expect("dossier des solutions");
     let solutions_dir = config.solutions_dir.clone();
-    let db = open_db(&config.database_url).await.expect("open db");
-    let state = AppState::new(db, config);
+    let state = AppState::start(db, config).await;
     TestApp {
         app: build_app(state.clone()),
         state,
@@ -62,6 +71,33 @@ pub async fn spawn_with(config: Config) -> TestApp {
 
 #[allow(dead_code)]
 impl TestApp {
+    /// Attend la fin des ré-analyses demandées (5 s au plus).
+    pub async fn wait_reanalysis(&self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !self.state.reanalysis.is_idle() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "ré-analyse non terminée après 5 s"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    }
+
+    /// Téléverse une solution comme l'ouvrier `token` ; renvoie le statut.
+    pub async fn upload_solution(
+        &self,
+        token: &str,
+        solution: &engine::preflop::PreflopSolution,
+    ) -> StatusCode {
+        let bytes = solution.encode();
+        let sha = engine::preflop::sha256_hex(&bytes);
+        let (st, body) = self
+            .worker_put_bytes(&format!("/api/worker/solutions/{sha}"), Some(token), bytes)
+            .await;
+        assert!(st.is_success(), "{st} {body}");
+        st
+    }
+
     /// Requête quelconque ; corps de réponse brut.
     pub async fn request(
         &self,

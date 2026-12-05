@@ -6,6 +6,7 @@ use super::{ApiJson, ApiPath, internal, invalid};
 use crate::app::AppState;
 use crate::error::ApiError;
 use crate::jobs::{self, NewSolution, preflop_key};
+use crate::library::load_all;
 use crate::models::{
     ClaimedJob, CompleteBody, FailBody, Heartbeat, HeartbeatReply, JobAction, JobState, JobView,
     UploadReply, WorkerHello,
@@ -341,13 +342,14 @@ fn check_upload(sha: &str, body: &[u8]) -> Result<PreflopSolution, ApiError> {
 }
 
 /// Écrit `dir/{sha}.pfsol` s'il n'existe pas : fichier temporaire propre à l'appel, `sync_all`,
-/// renommage atomique. Jamais de fichier partiel sous le nom final.
-fn store_file(dir: &Path, name: &str, body: &[u8]) -> std::io::Result<()> {
+/// renommage atomique. Jamais de fichier partiel sous le nom final. Renvoie `true` si le fichier
+/// a été écrit.
+fn store_file(dir: &Path, name: &str, body: &[u8]) -> std::io::Result<bool> {
     use std::io::Write;
     static N: AtomicU64 = AtomicU64::new(0);
     let path = dir.join(name);
     if path.exists() {
-        return Ok(());
+        return Ok(false);
     }
     let tmp = dir.join(format!("{name}.{}.tmp", N.fetch_add(1, Ordering::Relaxed)));
     let written = (|| {
@@ -359,7 +361,7 @@ fn store_file(dir: &Path, name: &str, body: &[u8]) -> std::io::Result<()> {
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
-    written
+    written.map(|()| true)
 }
 
 /// `PUT /api/worker/solutions/{sha256}` : fichier vérifié (SHA-256, format, en-tête : 422 ;
@@ -394,7 +396,7 @@ pub async fn upload(
     let name = format!("{sha}.pfsol");
     let size = i64::try_from(body.len()).unwrap_or(i64::MAX);
     let (dir, name_c) = (state.config.solutions_dir.clone(), name.clone());
-    tokio::task::spawn_blocking(move || store_file(&dir, &name_c, &body))
+    let written = tokio::task::spawn_blocking(move || store_file(&dir, &name_c, &body))
         .await
         .map_err(internal)?
         .map_err(internal)?;
@@ -427,6 +429,21 @@ pub async fn upload(
         .map_err(internal)?;
     jobs::touch_worker(&mut tx, &me).await.map_err(internal)?;
     tx.commit().await.map_err(internal)?;
+    // Bibliothèque (spec § 8.3) : une nouvelle solution y entre directement ; un fichier perdu
+    // puis réécrit fait relire tout le dossier (il manquait peut-être au démarrage) ; une
+    // solution rejouée ne change rien. Puis ré-analyse de toutes les mains (spec § 9.8).
+    let changed = if created {
+        state.library.offer(id, std::sync::Arc::new(solution))
+    } else if written {
+        let loaded = load_all(&state.db, &state.config.solutions_dir, &state.solver_key).await;
+        state.library.replace(loaded);
+        true
+    } else {
+        false
+    };
+    if changed {
+        state.reanalysis.request();
+    }
     let status = if created {
         StatusCode::CREATED
     } else {

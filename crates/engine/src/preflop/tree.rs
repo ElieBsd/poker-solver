@@ -166,6 +166,7 @@ fn round_cents(bb: f64) -> f64 {
 
 /// Siège heads-up (siège 0 = SB, 1 = BB).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum Seat {
     Sb,
     Bb,

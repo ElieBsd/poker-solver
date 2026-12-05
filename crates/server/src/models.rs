@@ -1,5 +1,6 @@
-use engine::analysis::{DecisionAnalysis, Quality};
+use engine::analysis::{DecisionAnalysis, NodeKind, Quality};
 use engine::notation::{Diagnostic, HandRecord, Level, SessionCtx};
+use engine::preflop::Seat;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -310,4 +311,23 @@ pub struct StatusView {
     pub jobs: Vec<JobView>,
     pub depths: Vec<DepthView>,
     pub last_selftest: Option<JobView>,
+}
+
+/// `GET /api/preflop/node` : un nœud de la bibliothèque à un tapis effectif donné (spec 1.2 § 9.4).
+/// `freq` et `ev` : 169 lignes (classes, ordre de `engine::classes`) × une colonne par action ;
+/// `reach_sb` / `reach_bb` : poids d'atteinte de chaque classe ; `depths` : profondeur lue, ou
+/// les deux profondeurs interpolées ; `stability_bb` : nul si la stabilité n'a pas été mesurée.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PreflopNodeView {
+    pub kind: NodeKind,
+    pub actor: Seat,
+    pub actions: Vec<String>,
+    pub freq: Vec<Vec<f64>>,
+    pub ev: Vec<Vec<f64>>,
+    pub reach_sb: Vec<f64>,
+    pub reach_bb: Vec<f64>,
+    pub depths: Vec<f64>,
+    pub interpolated: bool,
+    pub stability_bb: Option<f64>,
 }

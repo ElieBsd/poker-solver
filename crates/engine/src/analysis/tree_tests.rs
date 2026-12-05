@@ -219,6 +219,23 @@ fn ref_three_button_folds() {
     assert!((ev(d, "jam") - lib_ev(lib(), 9.0, "", "jam", "K9s")).abs() < 1e-12);
 }
 
+/// Bouton au plus petit tapis qui passe : le tapis effectif est celui des deux blindes seulement.
+#[test]
+fn three_short_button_folds() {
+    let c = three([8000, 8000, 2000]);
+    let rec = parse_line(&c, "s k9s f a").record.unwrap();
+    assert_eq!((rec.button, rec.start_stacks[rec.button]), (2, 2000));
+    let ds = run(&c, "s k9s f a", lib());
+    assert_eq!(ds.len(), 1);
+    let d = &ds[0];
+    assert_eq!(
+        (d.node, d.quality),
+        (Some(NodeKind::SbOpen), Quality::ApproxTree)
+    );
+    assert!((d.stack_bb.unwrap() - 20.0).abs() < 1e-9);
+    assert!((ev(d, "jam") - lib_ev(lib(), 20.0, "", "jam", "K9s")).abs() < 1e-12);
+}
+
 #[test]
 fn ref_three_button_opens() {
     let ds = run(&three([8000, 8000, 8000]), "s k9s 800 f", lib());
@@ -446,14 +463,16 @@ const TOKENS: [&str; 16] = [
 
 proptest! {
     /// Lignes quelconques (le plus long préfixe enregistrable des jetons tirés) : l'analyse ne
-    /// panique jamais et donne une entrée par décision du héros, sur la bibliothèque comme sans.
+    /// panique jamais et donne une entrée par décision du héros, sur la bibliothèque comme sans,
+    /// au niveau 200/400 comme à 100/300.
     #[test]
     fn never_panics(
         stacks in proptest::collection::vec(300u32..70_000, 2..=3),
         pos in 0usize..3,
         tokens in proptest::collection::vec(0usize..TOKENS.len(), 0..10),
+        level in prop_oneof![Just(LEVEL), Just(Level { sb: 100, bb: 300 })],
     ) {
-        let c = ctx(&stacks, 0, LEVEL);
+        let c = ctx(&stacks, 0, level);
         let rec = (0..=tokens.len()).rev().find_map(|k| {
             let line = format!(
                 "{} k9s {}",
@@ -465,6 +484,13 @@ proptest! {
         if let Some(rec) = rec {
             for l in [lib() as &dyn PreflopSource, &NoLibrary] {
                 let ds = analyse_hand(&rec, &mut Fixed, l);
+                let hero_actions = rec
+                    .streets
+                    .iter()
+                    .flat_map(|s| &s.actions)
+                    .filter(|a| a.seat == rec.hero)
+                    .count();
+                prop_assert_eq!(ds.len(), hero_actions);
                 for (i, d) in ds.iter().enumerate() {
                     prop_assert_eq!(d.idx, i);
                     prop_assert_eq!(d.reason.is_some(), d.quality == Quality::NoReference);
