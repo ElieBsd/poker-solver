@@ -4,7 +4,7 @@ Dernière mise à jour : 2026-12-05. **Jalon en cours : 1.2 « Préflop HU compl
 
 ## Jalon 1.2 : reprendre ici
 
-1. Écrire le plan avec superpowers:writing-plans, d'après la spec (qui prime sur le plan), dans `docs/superpowers/plans/2026-12-05-jalon-1-2-preflop-hu.md`, **sans attendre de validation** : l'utilisateur est indisponible (consigne du 2026-12-05, ci-dessous).
+1. Plan écrit (`docs/superpowers/plans/2026-12-05-jalon-1-2-preflop-hu.md`), tâches 1 à 17 faites (tableau ci-dessous). Calculs longs (tables d'abstraction, R1 à R4, campagne des profondeurs) : session cloud d'abord, puis Mac, par la procédure `docs/calculs-mac.md` (décision de l'utilisateur du 2026-12-05, `decisions.md`, tâche 13).
 2. Implémenter avec superpowers:subagent-driven-development, tâche par tâche : tests écrits, échec constaté, implémentation, tests verts, revue indépendante (spec et qualité) avant la tâche suivante. Revue de toute la branche à la fin, puis compte rendu honnête (tâches faites, sortie réelle des tests, écarts, reste).
 3. **Travail autonome (consigne de l'utilisateur, 2026-12-05)** : l'utilisateur n'est pas disponible. Commencer l'implémentation directement, prendre toutes les décisions sans l'attendre (choix le plus simple, consigné dans `decisions.md` avec date et raison) et ne jamais rester bloqué sur une question. Ce qui exige sa machine (calculs longs, import de calculs faits sur le Mac ou le VPS, redéploiement du VPS) est préparé mais pas exécuté. À la fin, donner à l'utilisateur **le prompt à envoyer depuis une session Claude Code sur son Mac** pour faire ces étapes. Tout ce qui doit être partagé passe par GitHub (commits sur `origin/main`, ou une branche si `main` est refusé), pour être récupéré sur le Mac.
 4. L'utilisateur ne veut pas que le travail tourne sur le Mac de développement : il passe par une session Claude Code dans le cloud (décision du 2026-12-05). Calculs longs (R1 à R4 au-delà de quelques minutes, construction de l'abstraction, campagne des 46 profondeurs) : préparés dans la session cloud (commandes `worker`, scripts), lancés plus tard depuis le Mac par le prompt de fin ; les petites mesures qui tiennent en quelques minutes peuvent tourner dans la session cloud, en précisant la machine.
@@ -12,7 +12,7 @@ Dernière mise à jour : 2026-12-05. **Jalon en cours : 1.2 « Préflop HU compl
 Consignes de l'utilisateur pour ce jalon (valables jusqu'à nouvel ordre) :
 - Mesurer d'abord (R1 à R4 sur de petits arbres), extrapoler, puis **demander avant tout calcul de plus de 30 minutes**. Le Mac (M2, 8 Go) entraîne parfois un réseau de neurones à côté.
 - Le VPS ne sert qu'à faire tourner l'application, **jamais à pré-calculer**. Le PC fixe (16 Go) n'est allumé que ponctuellement : dire à l'utilisateur quand il serait utile.
-- Solutions pré-calculées hors de git (spec § 8).
+- Solutions pré-calculées hors de git (spec § 8), sauf sur la branche orpheline `calculs` (décision de l'utilisateur du 2026-12-05 : `decisions.md`, tâche 13).
 - Valeurs attendues des tests du solveur (spec § 13) : ne jamais modifier une valeur ni une tolérance pour faire passer un test ; une valeur jugée fausse se démontre à l'utilisateur, travail arrêté.
 - Spec > plan. Écart (ambiguïté, impossibilité, meilleure solution évidente) : choix le plus simple, consigné dans `decisions.md` avec date et raison ; n'interrompre l'utilisateur que si le choix change ce que l'outil fait pour lui.
 - Textes visibles en français, mot pour mot depuis la spec ; identifiants en anglais.
@@ -42,7 +42,7 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 14 | Différentiel contre pokerkit | Faite, revue approuvée |
 | 15 | Front : écran de résultat généralisé | Faite, revue approuvée |
 | 16 | Front : page État et bouts en bout | Faite, revue approuvée |
-| 17 | Déploiement, procédure du Mac, clôture | À faire |
+| 17 | Déploiement, procédure du Mac, clôture | Faite, revue en attente |
 
 ## Tâche 1 (1.2) : faite, relue
 
@@ -260,6 +260,19 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 - Pas de Rust modifié : `cargo fmt --check` et `cargo clippy --workspace --all-targets -- -D warnings` propres ; `cargo test --workspace` (debug) vert, 316 passés, 28 ignorés (moteur 210 + 27 ignorés).
 
 Reste : rien pour la tâche ; la page « État » affiche « Calculs » sans pourcentage (le heartbeat ne porte pas d'avancement en %, voir `decisions.md`).
+
+## Tâche 17 (1.2) : faite, revue en attente
+
+Fait : `deploy/` (`SOLUTIONS_DIR=/data/solutions` dans l'image et `compose.yml`, `WORKER_TOKENS` commenté, `SOLVER_ABSTRACTION` jamais en production, dit dans `compose.yml` et `.env.example` ; Dockerfile : seul `server` compilé, dit en commentaire) ; `docs/calculs-mac.md` (procédure pas à pas : ce que la session cloud a publié et comment le voir, tables téléchargées puis `worker abstraction verify` ou construites en repli, serveur local, R1, R2 partie Mac, R4, choix du contrôle § 6.4, extrapolation, file, campagne sous `caffeinate -i`, R3 sur le VPS en conteneur jetable, redéploiement et `push-mirror` vers le VPS, prompt pour une session Claude Code sur le Mac) ; `docs/deploiement.md` (variables 1.2, solutions hors Litestream, mesure de substitution) ; mesure de mémoire `crates/server/tests/memory.rs` ; CI : contrôle « le serveur n'embarque pas le solveur » et job `worker` sur macOS arm64 ; CLAUDE.md. Choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- Docker : `docker info` → « failed to connect to the docker API at unix:///var/run/docker.sock » (démon absent) ; mesure de substitution sans Docker, comme le prévoit le plan. `docker compose config` (CLI seul) relit `compose.yml` : `SOLUTIONS_DIR: /data/solutions`, `WORKER_TOKENS`, limites 256 Mio inchangées.
+- Critère § 14.7, `cargo test -p server --release --test memory -- --nocapture` (binaire release, base sur disque, 46 profondeurs brouillées téléversées, 3,1 Mo de fichiers, 50 mains `s k9s a` à 10 profondeurs de 5 à 150 bb), trois passages : RSS 9,0 à 9,1 Mio au démarrage, 14,5 à 14,7 Mio bibliothèque chargée, 14,8 à 15,0 Mio après les mains (0,33 à 0,46 s pour les 50) ; **pic `VmHWM` 14,8 à 15,0 Mio** (plafond 256 Mio). Avec des solutions `uniform` non brouillées (30 Ko de fichiers) : pic 13,9 à 14,4 Mio. Le test échoue bien quand le plafond est abaissé à 10 Mio (« pic 15492 kio », essai jetable, non commité). En debug, le test est ignoré (« release »).
+- Serveur sans solveur : `cargo tree -p server -e normal | grep postflop-solver` vide ; `nm -C target/release/server` : 0 symbole `solve_preflop|Mccfr|postflop_solver` (606 symboles `engine::` : `preflop::solution`, `tree`, `library`, `analysis`, `notation`… ; de `preflop::solve`, seulement `SolveSpec` sérialisée et `min_ram_mb`) ; le même motif trouve 301 symboles dans `target/release/worker`. Aucune route n'appelle `solve_preflop` ni `cfr::` (`grep -rn` sur `crates/server/src`).
+- Ce que lance la CI, rejoué ici : `cargo fmt --check`, `cargo clippy --workspace -- -D warnings`, `cargo clippy --workspace --all-targets -- -D warnings` (avec et sans `--features server/ts`), `cargo build -p engine --no-default-features` : propres ; `cargo test --workspace` (debug) : 329 passés, 33 ignorés ; `cargo test --workspace --release` : 350 passés, 12 ignorés (2 min 8 s) ; contrôle « serveur sans solveur » : OK ; `wasm-pack test --node crates/engine-wasm` : 2 passés ; `scripts/gen-types.sh` puis `git diff --exit-code web/src/lib/types` : aucun écart ; front : `npm test` 172 passés (14 fichiers), `npm run check` 0 erreur 0 avertissement, `npm run build` vert, `npm run e2e` 12 passés en 13,8 s (`scripts/build-wasm.sh` : wasm-opt refusé par le proxy, piège connu, module non optimisé). Non rejoué : le job `worker` sur macOS (pas de Mac ici) ; à surveiller au premier passage de la CI après le push.
+- Procédure : serveur release lancé comme au § 3 de `docs/calculs-mac.md` (base sur disque, mode dev, `WORKER_TOKENS`), puis `curl -X POST /api/jobs` du § 5 avec `{"kind":"preflop","depths":[5,6]}` : deux jobs en file, `min_ram_mb` 647 à 5 bb (avec la `solver_key` `pf1-unbuilt-8d722947` : identifiant des tables pas encore inscrit).
+
+Reste : (après la revue finale) campagne de calcul selon `docs/calculs-mac.md` : tables, R1 à R4, première vague dans la session cloud, publication sur la release `abstraction-<id>` et la branche `calculs`, puis le Mac ; R3 et redéploiement du VPS à la demande de l'utilisateur ; mesure § 6 de `docs/deploiement.md` sur le VPS, bibliothèque chargée.
 
 ## Lot interface table : avancement
 

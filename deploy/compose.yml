@@ -15,7 +15,12 @@ services:
     environment:
       AUTH_MODE: tailscale
       ALLOWED_LOGINS: ${ALLOWED_LOGINS:-}
+      # Jalon 1.2 : ouvriers de calcul (nom:jeton,…) ; vide : routes /api/worker fermées.
       WORKER_TOKENS: ${WORKER_TOKENS:-}
+      # Solutions préflop (fichiers {sha256}.pfsol), dans le volume, à côté de la base.
+      SOLUTIONS_DIR: /data/solutions
+      # SOLVER_ABSTRACTION n'est jamais définie ici : la clé du solveur vient des tables
+      # attendues (crates/engine/data/abstraction.json, compilé dans l'image).
 
   litestream:
     image: litestream/litestream:0.5.18

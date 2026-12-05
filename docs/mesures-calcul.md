@@ -24,7 +24,7 @@ le rapport ; `--out f.json` choisit le fichier.
   `docker run --rm --memory 900m --memory-swap 900m --cpus 2 -v "$PWD/worker:/worker:ro" -v
   /tmp/r3:/out ubuntu:24.04 /worker --data-dir /out bench r3 --max-ram-mb 900 --machine "VPS OVH"`,
   rapport dans `/tmp/r3/mesures/`, conteneur et dossier retirés ensuite. (Procédure complète du Mac
-  et du VPS : `docs/calculs-mac.md`, tâche 17.)
+  et du VPS : `docs/calculs-mac.md`.)
 - **R4** (dizaines de minutes à heures selon `--max-seconds`, accord au-delà de 30 min) : tables
   d'abstraction en place (`worker abstraction verify`), puis `worker bench r4 --depths 5,10,20
   --threads 1,2,4 --machine "Mac M2"`. Contrôle de l'abstraction à `--check-depth` (20 bb) dans

@@ -21,12 +21,30 @@ jobs:
       - run: cargo test --workspace
       # Seconde passe en release : tests lourds marqués `cfg_attr(debug_assertions, ignore)`.
       - run: cargo test --workspace --release
+      # Critère § 14.7 de la spec 1.2 : le serveur ne lie ni postflop-solver ni le solveur préflop
+      # (binaire release compilé par la passe précédente, pour `tests/memory.rs`).
+      - name: Le serveur n'embarque pas le solveur
+        run: |
+          if cargo tree -p server -e normal | grep postflop-solver; then exit 1; fi
+          if nm -C target/release/server | grep -E 'solve_preflop|Mccfr|postflop_solver'; then exit 1; fi
       - run: cargo clippy --workspace --all-targets --features server/ts -- -D warnings
       # Module WebAssembly de la notation, exécuté sous Node.
       - run: which wasm-pack || cargo install wasm-pack --locked
       - run: wasm-pack test --node crates/engine-wasm
       # Les types TypeScript versionnés doivent être à jour.
       - run: scripts/gen-types.sh && git diff --exit-code web/src/lib/types && test -z "$(git status --porcelain web/src/lib/types)"
+
+  # Ouvrier sur macOS arm64, la plate-forme du Mac de calcul (spec 1.2 § 10.4) : compilation native
+  # (aws-lc-sys, postflop-solver), file de jobs contre le vrai serveur, puis contrôles longs
+  # (7 cartes, indexeurs, étage 4 (b)) sur cette architecture. Linux est couvert par le job `rust`.
+  worker:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p worker --release
+      - run: cargo run -p worker --release -- --data-dir "$RUNNER_TEMP/pfdata" selftest --machine "CI macOS"
 
   web:
     runs-on: ubuntu-latest

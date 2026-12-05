@@ -66,7 +66,8 @@ cd ~/poker-solver-deploy
 cp .env.example .env
 chmod 600 .env
 nano .env        # IMAGE (hash court du dernier commit sur main, voir l'onglet Actions de GitHub),
-                 # ALLOWED_LOGINS (votre adresse de connexion Tailscale), REPLICA_*, LITESTREAM_*
+                 # ALLOWED_LOGINS (votre adresse de connexion Tailscale), WORKER_TOKENS (1.2),
+                 # REPLICA_*, LITESTREAM_*
 docker compose pull
 docker compose up -d
 docker compose ps
@@ -77,11 +78,13 @@ curl -s http://127.0.0.1:8080/api/health
 
 ### Variables des ouvriers de calcul (jalon 1.2)
 
-À partir de la version 1.2 (la procédure complète arrive à la tâche 17) :
+À partir de la version 1.2. Calculs, copie des solutions vers le VPS et redéploiement qui les accompagne : `docs/calculs-mac.md` (§ 8).
 
 - `WORKER_TOKENS` (`.env`, passée par `compose.yml`) : `nom:jeton,nom:jeton`, un jeton long et aléatoire par machine de calcul (`openssl rand -hex 32`). Vide : les routes `/api/worker/…` répondent 401 à tous. Ces routes n'exigent pas l'en-tête Tailscale (le jeton porteur suffit). Le nom est celui que l'ouvrier déclare (`worker run --name`). Une entrée mal formée arrête le serveur au démarrage.
-- `SOLUTIONS_DIR` : dossier des solutions, `/data/solutions` par défaut (dans le volume `poker-data`), créé au démarrage ; ne pas la définir en production. Sans elle, `AUTH_MODE=dev` prend `<dossier temporaire>/poker-solver-solutions`.
-- `SOLVER_ABSTRACTION` : ne pas la définir en production (défaut : l'identifiant des tables de `crates/engine/data/abstraction.json`) ; `trivial` en développement et en bout en bout seulement.
+- `SOLUTIONS_DIR` : dossier des solutions, fixé à `/data/solutions` (dans le volume `poker-data`) par l'image et par `compose.yml`, créé au démarrage ; rien à mettre dans `.env`. Hors de l'image, sans la variable, `AUTH_MODE=dev` prend `<dossier temporaire>/poker-solver-solutions`.
+- `SOLVER_ABSTRACTION` : jamais en production (défaut : l'identifiant des tables de `crates/engine/data/abstraction.json`, compilé dans l'image : l'image doit être construite depuis un commit où ce fichier porte l'identifiant des tables réelles, pas `unbuilt`) ; `trivial` en développement et en bout en bout seulement.
+- Les solutions ne sont pas dans la réplique Litestream (seule la base, donc le manifeste, l'est) : après une perte du volume, `worker push-mirror` depuis le Mac les re-téléverse (copie du Mac et branche `calculs`, `docs/calculs-mac.md` § 8).
+- Aucun calcul ne tourne dans le conteneur `app` : l'image ne compile que `server`, qui ne lie ni `postflop-solver` ni le solveur préflop (contrôlé par la CI).
 - `LEASE_S` (120) et `CLAIM_WAIT_S` (30) : bail d'un job et attente d'une revendication, en secondes ; défauts à garder.
 
 ### Installation réelle (2026-12-05)
@@ -143,7 +146,9 @@ done
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
 ```
 
-Attendu : `app` sous 256 MiB. Reporter la valeur dans la section « Mesures » ci-dessous. L'API ne permet pas de supprimer une session : lancée sur le conteneur de production, la mesure y laisse une session « Mesure mémoire » définitive. Pour l'éviter, faire la mesure sur un conteneur jetable de la même image et avec les mêmes limites (`docker run -d --rm --name ps-mem -e AUTH_MODE=tailscale -e ALLOWED_LOGINS=t@x -e DATABASE_URL=sqlite:///tmp/m.db --memory 256m --memory-swap 256m --cpus 1 -p 127.0.0.1:18080:8080 <image>`, `B=http://127.0.0.1:18080`, login `t@x`), puis `docker rm -f ps-mem`. C'est ce qui a été fait le 2026-12-05. Pour contrôler aussi le pic : `docker exec poker-solver-app-1 grep VmHWM /proc/1/status`.
+Attendu : `app` sous 256 MiB. Reporter la valeur dans la section « Mesures » ci-dessous. Depuis la version 1.2, refaire la mesure une fois la bibliothèque copiée (`docs/calculs-mac.md` § 8) : les 46 solutions sont chargées en mémoire au démarrage.
+
+Sans Docker (mesure de substitution du jalon 1.2, critère § 14.7) : `cargo test -p server --release --test memory -- --nocapture` lance le binaire release, téléverse 46 solutions de la taille des vraies, saisit 50 mains à 10 profondeurs et lit le pic `VmHWM` du processus (Linux ; échoue au-delà de 256 Mio, et tourne dans la seconde passe de la CI). L'API ne permet pas de supprimer une session : lancée sur le conteneur de production, la mesure y laisse une session « Mesure mémoire » définitive. Pour l'éviter, faire la mesure sur un conteneur jetable de la même image et avec les mêmes limites (`docker run -d --rm --name ps-mem -e AUTH_MODE=tailscale -e ALLOWED_LOGINS=t@x -e DATABASE_URL=sqlite:///tmp/m.db --memory 256m --memory-swap 256m --cpus 1 -p 127.0.0.1:18080:8080 <image>`, `B=http://127.0.0.1:18080`, login `t@x`), puis `docker rm -f ps-mem`. C'est ce qui a été fait le 2026-12-05. Pour contrôler aussi le pic : `docker exec poker-solver-app-1 grep VmHWM /proc/1/status`.
 
 ## 7. Mise à jour et retour arrière
 
@@ -164,6 +169,7 @@ Hash déployés : _à noter à chaque mise à jour_.
 |---|---|---|---|
 | 2026-12-05 | MacBook Apple M2, colima arm64 (mesure **locale**, pas celle du VPS) | image `poker-solver:dev`, compose avec `mem_limit: 256m`, 50 mains `s k9s a` (même solution en cache), `docker stats` juste après | 1,8 à 2,3 MiB ; pic du processus (`VmHWM`) 7,5 Mo |
 | 2026-12-05 | VPS (x86_64, 2 vCPU, 3,8 Go, Ubuntu 26.04, Docker 29.1) | image `poker-solver:311a7ad` construite sur le VPS, conteneur jetable aux mêmes limites (256 Mio, 1 CPU), 50 mains `s k9s a` en 1,7 s, `docker stats` juste après | 2,0 MiB ; pic du processus (`VmHWM`) 8,9 Mo ; conteneur de production au repos : 1,3 MiB |
+| 2026-12-05 | Session cloud, 4 vCPU x86_64 (Ubuntu 24.04), **sans Docker** (démon absent) : mesure de substitution du critère § 14.7 | binaire `server` release (commit `2e37d71` + tâche 17), base SQLite sur disque, 46 profondeurs téléversées (solutions brouillées, 3,1 Mo de fichiers), 50 mains `s k9s a` de 5 à 150 bb en 0,33 à 0,46 s (`tests/memory.rs`), trois passages | RSS 9,0 à 9,1 Mio au démarrage, 14,5 à 14,7 Mio bibliothèque chargée, 14,8 à 15,0 Mio après les mains ; pic (`VmHWM`) 14,8 à 15,0 Mio |
 
 ## Pièges connus
 

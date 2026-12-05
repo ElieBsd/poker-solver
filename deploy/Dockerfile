@@ -38,6 +38,8 @@ COPY --from=wasm /src/web/src/lib/engine-pkg ./src/lib/engine-pkg
 RUN npm run build
 
 # 3. Serveur. .git n'est pas dans le contexte : build.rs lit GIT_HASH (sinon « +unknown »).
+# Seul `server` est compilé : ni l'ouvrier ni postflop-solver (copiés avec crates/) n'entrent dans
+# l'image, et aucune route ne calcule (spec 1.2 § 14.7).
 FROM rust:1.100-bookworm AS server
 ARG CARGO_BUILD_JOBS=default
 ARG GIT_HASH=unknown
@@ -57,7 +59,7 @@ RUN apt-get update \
  && chown app:app /data
 COPY --from=server /src/target/release/server /app/server
 COPY --from=web /src/web/build /app/web
-ENV WEB_DIR=/app/web DATABASE_URL=sqlite:///data/app.db BIND=0.0.0.0:8080
+ENV WEB_DIR=/app/web DATABASE_URL=sqlite:///data/app.db SOLUTIONS_DIR=/data/solutions BIND=0.0.0.0:8080
 USER app
 WORKDIR /app
 VOLUME /data
