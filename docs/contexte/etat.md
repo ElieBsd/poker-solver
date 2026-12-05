@@ -26,7 +26,7 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 
 | # | Tâche | État |
 |---|---|---|
-| 1 | Évaluateur 7 cartes, équités, socle du jalon | À faire |
+| 1 | Évaluateur 7 cartes, équités, socle du jalon | Faite, revue en attente |
 | 2 | Indexeur d'isomorphisme | À faire |
 | 3 | Abstraction en buckets | À faire |
 | 4 | Noyau CFR et jeux jouets | À faire |
@@ -43,6 +43,19 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 15 | Front : écran de résultat généralisé | À faire |
 | 16 | Front : page État et bouts en bout | À faire |
 | 17 | Déploiement, procédure du Mac, clôture | À faire |
+
+## Tâche 1 (1.2) : faite, revue en attente
+
+Fait : `engine::eval` (évaluateur 5 à 7 cartes écrit à la main : masques de 13 bits par couleur, table des quintes de 8 192 entrées calculée à la compilation, rangs présents 2, 3 ou 4 fois par opérations bit à bit), `engine::selftest` (`Check`, `seven_card_categories` sur 4 fils), dans `engine::equity` : `matchup_counts`, `class_matchup_equity`, `equity_vs_uniform`. Fichier `LICENSE` (AGPL-3.0, copie à l'identique de celui de `postflop-solver` au commit `9d1509f`). CI : seconde passe `cargo test --workspace --release`. Décisions de conception du jalon consignées dans `decisions.md` ; paragraphe « Machines » ajouté à la spec § 12.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
+- Étage 1 : `five_card_categories` (énumération des C(52, 5), comptes exacts de la spec § 13.1), mains connues par catégorie, ordre (quinte flush royale > carré, roue < 6 haute, kickers, full, couleur, égalité au board), propriété `rank_is_suit_invariant` (256 cas).
+- Étage 2, en release : comptes AA/KK exacts pour les trois cas de couleurs, `class_matchup_equity` AKs/22 et K9s/AA à 1e-6 de `exact.txt`, `equity_vs_uniform` AA, KK, AKs, 72o à 1e-6 (debug aussi : table seule).
+- `cargo test --workspace` (debug) : vert, moteur : 105 passés, 7 ignorés (4 énumérations « release », `eval_timing`, `seven_card_categories`, `timing` du tapis/passe) ; `cargo test --workspace --release` : vert, moteur : 109 passés, 3 ignorés ; clippy `--all-targets -D warnings`, `fmt --check` et `cargo build -p engine --no-default-features` propres.
+- Contrôle long `cargo test -p engine --release seven_card -- --ignored --nocapture` : les 9 comptes de la spec, total 133 784 560, en 0,83 s sur 4 fils (1,3 s quand il tourne en même temps que `eval_timing`).
+- Débit `cargo test -p engine --release eval_timing -- --ignored --nocapture` (un fil, 52 428 800 mains de 7 cartes tirées au hasard) : 27,8 à 29,9 millions d'évaluations par seconde sur trois passages (cible 20 millions).
+
+Reste : revue indépendante.
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

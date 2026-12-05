@@ -19,6 +19,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace -- -D warnings
       - run: cargo test --workspace
+      # Seconde passe en release : tests lourds marqués `cfg_attr(debug_assertions, ignore)`.
+      - run: cargo test --workspace --release
       - run: cargo clippy --workspace --all-targets --features server/ts -- -D warnings
       # Module WebAssembly de la notation, exécuté sous Node.
       - run: which wasm-pack || cargo install wasm-pack --locked

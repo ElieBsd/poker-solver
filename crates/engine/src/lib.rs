@@ -7,7 +7,11 @@ pub mod cards;
 pub mod classes;
 #[cfg(feature = "solver")]
 pub mod equity;
+#[cfg(feature = "solver")]
+pub mod eval;
 pub mod notation;
 #[cfg(feature = "solver")]
 pub mod pushfold;
 pub mod rules;
+#[cfg(feature = "solver")]
+pub mod selftest;

@@ -1,6 +1,6 @@
 # Architecture
 
-État au 2026-12-05 (jalon 1.1 clos côté code) : crates `engine`, `xtask`, `server` et `engine-wasm`, plus `deploy/`.
+État au 2026-12-05 (jalon 1.1 clos côté code, jalon 1.2 en cours : tâche 1) : crates `engine`, `xtask`, `server` et `engine-wasm`, plus `deploy/`. Le dépôt est sous AGPL-3.0 (`LICENSE`, jalon 1.2).
 
 ## `engine::cards`
 `Card(u8)`, `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur s, h, d, c = 0..3). Sérialisé en chaîne (« As »).
@@ -11,6 +11,14 @@
 
 ## `engine::equity` (feature `solver`)
 `equity(i, j) -> f32` : équité all-in préflop de la classe i contre j, égalités pour moitié. Table 169×169 en `f32` petit-boutiste dans `crates/engine/data/equity169.bin` (versionné, `include_bytes!`, décodée une fois). Régénérable : `cargo run -p xtask -- gen-equity data/vendor/exact.txt crates/engine/data/equity169.bin`. Source : `data/vendor/exact.txt` (girving/poker, BSD). La table ignore le retrait de cartes entre classes : c'est déjà inclus dans les fractions exactes de la source.
+
+Contrôles de la table (jalon 1.2, tâche 1) : `matchup_counts(a, b)` énumère les 1 712 304 boards d'un abattage de deux mains ; `class_matchup_equity(i, j)` moyenne, à poids égaux, les couples de combos sans carte commune (fils `std::thread::scope`) ; `equity_vs_uniform(i)` pondère la table par `removal_weights`.
+
+## `engine::eval` (feature `solver`, jalon 1.2)
+Évaluateur de 5 à 7 cartes sur masque `u64` (bit `card.0`). Les bits posés sont répartis en quatre masques de 13 bits (un par couleur) ; une couleur se traite en premier (avec 7 cartes au plus, elle exclut carré et full) ; puis rangs présents 4, au moins 3, au moins 2 fois par ET/OU des quatre masques, quintes par la table `STRAIGHTS` (8 192 entrées, calculée à la compilation). Rang = `catégorie << 26 | primaire << 13 | kickers` (masques de 13 bits) : non contigu, seule la comparaison a un sens. `category(r)` lit les bits du haut.
+
+## `engine::selftest` (feature `solver`, jalon 1.2)
+Contrôles longs, chacun rendu en `Check { name, ok, detail }` : appelés par les tests `#[ignore = "long"]` et, plus tard, par le job `selftest` de l'ouvrier. `seven_card_categories` énumère les C(52, 7) mains par masques, la première carte distribuée entre les fils par un compteur atomique.
 
 ## `engine::pushfold` (feature `solver`)
 `solve_pushfold(PushFoldParams { stack_bb, sb_post_bb })` → `PushFoldSolution` (spec § 6). Construit à chaque appel le jeu `P = W / 1 624 350`, `A = S × (2E − 1)` (≈ 1 Mo de matrices `f64`, rien n'est mis en cache ici : le cache de solutions est côté serveur, `server::solver_cache`), puis RM+ simultané jusqu'à exploitabilité ≤ 1e-7 bb (contrôle toutes les 100 itérations ; 1e-6 dans la spec, voir `decisions.md`) ou 50 000 itérations. Toutes les sorties (fréquences, EV, valeur, exploitabilité) portent sur la stratégie moyenne. Fréquences et EV par classe en `f32` ; `jam_share`/`call_share` pondèrent par `class_size` sur 1 326 combos (la part de call n'est pas conditionnée au tapis). Domaine : valeurs finies, `0 < q < S ≤ 500`, sinon `PushFoldError::OutOfDomain` sans calcul.
@@ -27,7 +35,7 @@
 `parse_line(&SessionCtx, ligne) -> ParseResult`, appelée à chaque frappe (navigateur, tâche 10) et à l'enregistrement (serveur). Un `Parser` lit la ligne en minuscules (`to_ascii_lowercase`, pour garder les indices de caractères) jeton par jeton ; à l'intérieur d'un jeton de carte ou d'entête, les séparateurs sont sautés (`next_sig`), alors qu'ils terminent un nombre. Trois étapes : entête (`b s g m v n`, jusqu'au premier autre caractère, puis `HandState::new`), cartes du héros, jeu ; en jeu, c'est la phase du `HandState` (plus les drapeaux d'abattage) qui choisit le lecteur : action, board ou abattage. Les montants `p` lisent `current_bet()`/`street_bets()`. Les cartes explicites sont contrôlées au fil de l'eau ; les formes abrégées (`ajo`, `k72r`) ne sont résolues qu'en fin de ligne, en évitant toutes les cartes tapées. Fin de ligne : `expect` est calculé AVANT la complétion implicite (passes), puis l'enregistrement est construit. La forme canonique est reconstruite à partir des jetons lus (segments par street), jamais à partir du texte.
 
 ## Features
-`engine` : `default = ["solver"]`, `solver` (sans dépendance propre) active `equity`, `pushfold` et `analysis` ; `engine-wasm` la désactive. `ts` (optionnelle `ts-rs`) ajoute les dérivations TypeScript.
+`engine` : `default = ["solver"]`, `solver` (sans dépendance propre) active `equity`, `eval`, `selftest`, `pushfold` et `analysis` ; `engine-wasm` la désactive. `ts` (optionnelle `ts-rs`) ajoute les dérivations TypeScript.
 
 ## `server` (binaire axum, tâche 7)
 `build_app(AppState) -> Router` : `/api` = `/health` public + routes protégées (middleware `auth::require_login` posé sur le sous-routeur, repli JSON 404 inclus, donc une route `/api` inconnue sans en-tête répond 401 et non 404) ; tout le reste tombe sur `ServeDir(WEB_DIR)` avec repli sur `index.html`. `AppState { db, config, solver }`. Mode `Dev` : pas de contrôle. Erreurs : `ApiError` rend `{"error": message}`.

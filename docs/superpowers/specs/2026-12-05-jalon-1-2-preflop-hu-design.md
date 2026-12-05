@@ -346,6 +346,8 @@ Règles de l'utilisateur, valables pour tout le jalon : **mesurer sur de petits 
 | R3 | VPS, conteneur jetable plafonné à 900 Mo, retiré ensuite | Re-résolutions turn (2 tailles, SPR 5 et 10) et river : latence de bout en bout, préparation | Minutes : accord préalable (mesure, pas pré-calcul) |
 | R4 | Mac | Prototype de l'arbre préflop à 5, 10 et 20 bb : RAM, itérations par seconde à 1 / 2 / 4 fils, temps jusqu'à stabilité, écart entre deux graines ; contrôle de l'abstraction par `postflop-solver` (§ 6.4) ; arbre de comparaison GTO Wizard (§ 13) ; **extrapolation aux 46 profondeurs** | Dizaines de minutes à quelques heures : chaque passage de plus de 30 min est demandé |
 
+**Machines (précision du 2026-12-05, consigne de travail autonome de l'utilisateur)** : R1 « à blanc » et les mesures de quelques minutes tournent dans la session Claude Code cloud (machine notée avec chaque résultat) ; la construction de l'abstraction, les passages réels de R1, R2 et R4 et la campagne des profondeurs se lancent depuis le Mac, par le prompt de fin remis à l'utilisateur ; R3 sur le VPS, avec son accord, comme indiqué au tableau.
+
 Après R4 : proposition chiffrée à l'utilisateur (nuits de Mac, densité de la grille, tailles d'arbre éventuellement réduites, profondeurs à envoyer au PC). La campagne des 46 profondeurs ne démarre qu'avec son accord.
 
 ## 13. Tests et valeurs de contrôle

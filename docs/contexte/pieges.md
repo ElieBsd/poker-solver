@@ -47,3 +47,6 @@
 - `format!("{:.2}", 12.025)` donne `12.03` mais `format!("{:.3}", 12.0025)` donne `12.002` : le formatage arrondit la valeur binaire exacte. Dans un test de format, éviter les valeurs à égalité (`…5` en dernière décimale).
 
 - **VPS (2026-12-05).** Le paquet `docker.io` d'Ubuntu 26.04 n'a pas `buildx` : `docker build` passe par l'ancien constructeur, qui construit le Dockerfile sans BuildKit (aucune syntaxe BuildKit n'y est utilisée ; c'est à garder ainsi). Tailscale Serve n'accepte en HTTPS que les ports 443, 8443 et 10000 : avec 443 et 8443 déjà pris sur ce VPS, il ne reste que 10000.
+
+- Évaluateur (jalon 1.2) : `eval_mask` traite la couleur avant carré et full, ce qui n'est juste qu'avec 7 cartes au plus (`debug_assert` de 5 à 7 bits). Ses rangs ne sont pas contigus (masques de 13 bits) : ne jamais s'en servir comme indice de tableau.
+- `cargo test --workspace --release` recompile tout en release : environ 2 min dans la session cloud (4 vCPU), pour 2 s de tests du moteur.
