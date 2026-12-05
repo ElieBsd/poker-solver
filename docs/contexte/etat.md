@@ -30,8 +30,8 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 2 | Indexeur d'isomorphisme | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 3 | Abstraction en buckets | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 4 | Noyau CFR et jeux jouets | Faite, relecture indépendante : approuvée (meilleure réponse vérifiée par force brute sur Kuhn 2/3 ; NashConv uniforme Kuhn 0,916667 et Leduc 4,747222 = OpenSpiel) |
-| 5 | MCCFR, parallélisme, points de contrôle | Faite, revue en attente |
-| 6 | Arbre préflop HU et postflop abstrait | À faire |
+| 5 | MCCFR, parallélisme, points de contrôle | Faite, relecture indépendante : approuvée après une passe de correction (reprise sans double allocation des tables) |
+| 6 | Arbre préflop HU et postflop abstrait | Faite, revue en attente |
 | 7 | Jeu préflop abstrait, solveur, évaluation, stabilité | À faire |
 | 8 | Format des solutions et bibliothèque | À faire |
 | 9 | Analyse d'une main sur l'arbre préflop | À faire |
@@ -100,7 +100,7 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 
 Relecture indépendante : approuvée (meilleure réponse vérifiée par force brute sur Kuhn 2 et 3 ; NashConv de la stratégie uniforme : Kuhn 0,916667 et Leduc 4,747222, comme OpenSpiel). Remarques traitées à la tâche 5 : test de régression des meilleures réponses sur plusieurs niveaux d'enchères (exploitabilité uniforme Kuhn 2 = 11/24 à 1e-9, Leduc = 2,373611 à 1e-6 ; obtenu 2,373611111), `debug_assert!` des poids de `Rng::pick` (finis, positifs ou nuls) et de la longueur de plage dans `full::traverse`, `unreachable!()` pour l'ensemble d'information d'un nœud de hasard de la river analytique ; `InfosetLayout` refait en blocs (décision du contrôleur, `decisions.md`).
 
-## Tâche 5 (1.2) : faite, revue en attente
+## Tâche 5 (1.2) : faite, relue
 
 Fait : `engine::cfr::mccfr` (`Mccfr`, `MccfrOptions` : MCCFR à échantillonnage externe, pondération linéaire en option, fils `std::thread::scope`, drapeau d'arrêt, `save_checkpoint`/`load_checkpoint`), `cfr::tables` (`AtomicTables` : regrets et sommes de stratégie `f32` en bits dans des `AtomicU32`, `average`, `memory_bytes`), `cfr::checkpoint` (format binaire, écriture `.tmp` puis renommage). `InfosetLayout` en blocs d'ensembles consécutifs de même nombre d'actions (`push`, `from_counts`, `blocks`, `range` par dichotomie, `ranges` sans recherche) : mémoire en O(blocs) ; Kuhn, Leduc, river, `solve_full` et meilleure réponse adaptés, valeurs de la tâche 4 inchangées (mêmes indices, mêmes décalages). Leduc : 189 blocs pour 288 ensembles (ordre de découverte conservé).
 
@@ -118,6 +118,17 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
 Revue indépendante : conforme à la spec ; une remarque importante corrigée (reprise depuis un point de contrôle sans seconde paire de tables, pic de mémoire divisé par deux).
 
 Points ouverts : pour la tâche 7, mesurer la précision des sommes `f32` à grand nombre de visites (`pieges.md`). **Pour le jalon à 3 joueurs** : la moyenne du MCCFR à 3 sièges est biaisée (moyenne simple aux nœuds des autres sièges, dont le poids contient la portée du troisième siège ; le test Kuhn 3 dépend de la graine, une sur huit hors tolérance) ; il faudra peut-être une moyenne complète à la OpenSpiel (« full averaging »).
+
+## Tâche 6 (1.2) : faite, revue en attente
+
+Fait : `engine::preflop` (`SOLVER_VERSION`, `DEPTHS`) et `preflop::tree` : `TreeConfig` (`v1`, `jam_fold`, `gtow_10bb`, `hash`), `PreflopTree` (préflop de la spec § 5.2 avec règle des 40 % et seuils de profondeur, gains de passe, tapis payés, entrées de flop), un `PostflopTree` par entrée (spec § 5.4 : BB d'abord, 50 % et 100 % du pot, relance × 3 une fois par street, tapis au-delà des 2/3 du tapis restant, trois mises ou relances au plus, abattage après un tapis payé), `node_by_path`, `decision_count`, `memory_bytes`. `NodeKind` gagne `BbVsLimp`, `SbVsIso`, `BbVsLimpReraise`, `BbVsOpen`, `SbVs3bet`, `BbVs4bet`, `VsJam` (type TS régénéré). Choix dans `decisions.md` (arrondi des tailles au centième, règle des 2/3 sur les jetons ajoutés, `PostNode::Decision` avec ses montants).
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- `cargo test -p engine preflop::tree` : 14 passés en 0,02 s (rouge d'abord : 13 échecs sur `todo!()`, `depths_grid` seul vert). Tests du plan (`depths_grid`, `sb_open_actions`, `thresholds_and_forty_percent`, `terminal_gains`, `paths_and_kinds`, `postflop_rules`, `jam_fold_tree`, `gtow_tree`, `memory_estimate_monotone`) et en plus : identifiants d'actions, total qui atteint `S` = tapis sans doublon, parcours de tous les arbres postflop (au plus `max_raises` par street, aussi avec 1 ; streets dans l'ordre ; pas de doublon), empreinte (8 hex, stable, distincte pour `jam_fold`, `gtow_10bb` et un `max_raises` changé), comptes de nœuds à 100 bb (20 décisions préflop, 9 entrées de flop).
+- Tailles des arbres `v1` et mémoire des tables MCCFR (1 024 / 256 / 256 buckets, regrets et sommes `f32`) : 5 bb : 2 entrées de flop, décisions préflop / flop / turn / river 6 / 20 / 52 / 100, 1,2 Mo ; 20 bb : 5 entrées, 12 / 80 / 328 / 944, 8,3 Mo ; 150 bb : 9 entrées, 20 / 172 / 1 148 / 5 868, 42,4 Mo. Construction instantanée. La mémoire du solveur sera dominée par les tables de l'abstraction (≈ 125 à 250 Mo), pas par celles du MCCFR.
+- `cargo test --workspace` (debug) : vert, moteur 158 passés, 23 ignorés ; `cargo test -p engine --release preflop` : vert ; clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` propres ; `scripts/gen-types.sh` (seul `NodeKind.ts` change) ; front : `npm run check` 0 erreur, `npm test` 84 passés (wasm-pack installé dans la session, module wasm non optimisé, `pieges.md`).
+
+Reste : la tâche 7 enveloppe l'arbre dans un `cfr::Game` ; l'arbre de comparaison GTO Wizard ne se contrôle qu'au R4.
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

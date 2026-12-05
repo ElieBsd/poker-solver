@@ -27,8 +27,24 @@ const NOTE_OUT_OF_MODEL: &str =
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum NodeKind {
+    /// SB, première action.
     SbOpen,
+    /// BB après un limp.
+    BbVsLimp,
+    /// SB après limp puis relance de la BB.
+    SbVsIso,
+    /// BB après limp, relance, sur-relance.
+    BbVsLimpReraise,
+    /// BB face à une ouverture de la SB.
+    BbVsOpen,
+    /// SB face au 3-bet.
+    SbVs3bet,
+    /// BB face au 4-bet.
+    BbVs4bet,
+    /// BB face au tapis de la SB en première action.
     BbVsJam,
+    /// Tout autre joueur face à un tapis.
+    VsJam,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,6 +262,7 @@ pub fn analyse_hand(record: &HandRecord, solver: &mut dyn PushFoldSource) -> Vec
                     ("call", sol.ev_call[c] as f64, sol.call[c] as f64),
                     ("fold", sol.ev_fold_bb as f64, 1.0 - sol.call[c] as f64),
                 ),
+                other => unreachable!("nœud {other:?} hors du modèle tapis/passe"),
             };
             d.actions = [first, second]
                 .iter()
