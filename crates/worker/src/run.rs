@@ -76,28 +76,12 @@ enum Outcome<T> {
     Abandoned,
 }
 
-/// Rapport des contrôles longs (`engine::selftest`) ; la tâche 13 y ajoute l'étage 4 (b).
+/// Rapport des contrôles longs (`selftest::run` sur tous les cœurs : `engine::selftest` et
+/// étage 4 (b)).
 pub fn selftest_report() -> Value {
-    let checks: [fn() -> Check; 4] = [
-        engine::selftest::seven_card_categories,
-        || engine::selftest::indexer_exhaustive(3),
-        || engine::selftest::indexer_exhaustive(4),
-        || engine::selftest::indexer_exhaustive(5),
-    ];
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let started = Instant::now();
-    let done: Vec<Check> = checks
-        .iter()
-        .map(|f| {
-            let c = f();
-            println!(
-                "  {} : {} ({}).",
-                c.name,
-                if c.ok { "conforme" } else { "ÉCHEC" },
-                c.detail
-            );
-            c
-        })
-        .collect();
+    let done = crate::selftest::run(threads);
     report(&done, started.elapsed().as_secs_f64())
 }
 

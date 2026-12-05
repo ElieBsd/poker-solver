@@ -6,8 +6,11 @@ publish = false
 
 [dependencies]
 engine = { path = "../engine" }
+postflop-solver = { path = "../postflop-solver", default-features = false, features = ["rayon"] }
 clap = { version = "4", features = ["derive", "env"] }
 ctrlc = "3"
+libc = "0.2"
+rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 ureq = { version = "3", features = ["json"] }

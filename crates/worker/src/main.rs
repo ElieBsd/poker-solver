@@ -6,8 +6,11 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
+use worker::abstraction_check::CheckOptions;
 use worker::abstraction_cmd::{self, Built};
-use worker::run::{RunOptions, run, selftest_report};
+use worker::bench::{R1Options, R2Options, R3Options, default_out, machine, write_report};
+use worker::r4::R4Options;
+use worker::run::{RunOptions, report, run, selftest_report};
 use worker::solve::{Offline, OfflineOptions, offline};
 use worker::{AbstractionChoice, DataDir, load_abstraction};
 
@@ -81,6 +84,19 @@ enum Command {
         #[command(subcommand)]
         action: AbstractionAction,
     },
+    /// Contrôles longs : mains de 7 cartes, indexeurs, étage 4 (b) (quelques minutes).
+    Selftest {
+        /// Fils de l'étage 4 (b) (les autres contrôles prennent tous les cœurs).
+        #[arg(long)]
+        threads: Option<usize>,
+        #[command(flatten)]
+        report: ReportArgs,
+    },
+    /// Mesures R1 à R4 (spec § 12) : rapport JSON et paragraphe markdown.
+    Bench {
+        #[command(subcommand)]
+        which: BenchCmd,
+    },
     /// Re-téléverse toutes les solutions de la copie locale (idempotent).
     PushMirror {
         /// Adresse du serveur.
@@ -89,6 +105,114 @@ enum Command {
         /// Jeton de l'ouvrier ; de préférence par la variable WORKER_TOKEN.
         #[arg(long, env = "WORKER_TOKEN", hide_env_values = true)]
         token: String,
+        /// Dossier des solutions à téléverser (`solutions/` du dossier de données par défaut).
+        #[arg(long, value_name = "DOSSIER")]
+        dir: Option<PathBuf>,
+    },
+}
+
+/// Sortie d'un banc ou d'un contrôle.
+#[derive(clap::Args)]
+struct ReportArgs {
+    /// Fichier JSON du rapport (<données>/mesures/<banc>-<date>.json par défaut).
+    #[arg(long, value_name = "FICHIER")]
+    out: Option<PathBuf>,
+    /// Nom de la machine dans le rapport (nom d'hôte par défaut), ex. « Mac M2 ».
+    #[arg(long)]
+    machine: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum BenchCmd {
+    /// R1 : flop de référence par postflop-solver (temps pour 0,5 / 0,3 / 0,1 % du pot, RAM,
+    /// 16 contre 32 bits, fils).
+    R1 {
+        /// Nombres de fils, séparés par des virgules.
+        #[arg(long, value_delimiter = ',', default_value = "2,4,8")]
+        threads: Vec<usize>,
+        /// Précisions (16, 32).
+        #[arg(long, value_delimiter = ',', default_value = "16,32")]
+        bits: Vec<u8>,
+        #[arg(long, default_value_t = 2_000)]
+        max_iterations: u32,
+        /// Plafond de chaque solve (s).
+        #[arg(long, default_value_t = 1_800.0)]
+        max_seconds: f64,
+        #[command(flatten)]
+        report: ReportArgs,
+    },
+    /// R2 : solves du rapport § 4.3 dans un budget de RAM, solve d'endurance.
+    R2 {
+        /// Budget de RAM (Mio) : les solves estimés au-dessus sont listés « pour le PC ».
+        #[arg(long, default_value_t = 2_500)]
+        max_ram_mb: u64,
+        /// Durée du solve d'endurance (s), 0 pour aucun.
+        #[arg(long, default_value_t = 0.0)]
+        soak: f64,
+        /// Fenêtre de mesure du débit pendant l'endurance (s).
+        #[arg(long, default_value_t = 60.0)]
+        soak_window: f64,
+        /// Fils (tous les cœurs par défaut).
+        #[arg(long)]
+        threads: Option<usize>,
+        #[arg(long, default_value_t = 2_000)]
+        max_iterations: u32,
+        /// Plafond de chaque solve (s).
+        #[arg(long, default_value_t = 7_200.0)]
+        max_seconds: f64,
+        #[command(flatten)]
+        report: ReportArgs,
+    },
+    /// R3 : re-résolutions turn et river, latence de bout en bout (VPS, conteneur plafonné).
+    R3 {
+        /// Fils (tous les cœurs par défaut).
+        #[arg(long)]
+        threads: Option<usize>,
+        /// Plafond de RAM (Mio).
+        #[arg(long, default_value_t = 900)]
+        max_ram_mb: u64,
+        #[arg(long, default_value_t = 2_000)]
+        max_iterations: u32,
+        #[command(flatten)]
+        report: ReportArgs,
+    },
+    /// R4 : arbre préflop (RAM, débit, stabilité, graines), contrôle de l'abstraction, arbre
+    /// GTO Wizard à 10 bb, extrapolation aux 46 profondeurs.
+    R4 {
+        /// Profondeurs (bb), séparées par des virgules.
+        #[arg(long, value_delimiter = ',', default_value = "5,10,20")]
+        depths: Vec<f64>,
+        /// Nombres de fils des mesures de débit ; le plus grand sert aux résolutions.
+        #[arg(long, value_delimiter = ',', default_value = "1,2,4")]
+        threads: Vec<usize>,
+        #[arg(long, value_enum, default_value = "tables")]
+        abstraction: AbstractionChoice,
+        /// Durée de chaque mesure de débit (s).
+        #[arg(long, default_value_t = 10.0)]
+        rate_seconds: f64,
+        /// Premier point de mesure de la stabilité (itérations).
+        #[arg(long, default_value_t = 1_000_000)]
+        first_check: u64,
+        /// Plafond de chaque résolution (s).
+        #[arg(long, default_value_t = 1_800.0)]
+        max_seconds: f64,
+        /// Tirages de chaque évaluation.
+        #[arg(long, default_value_t = 10_000_000)]
+        eval_samples: u64,
+        /// Profondeur du contrôle de l'abstraction (bb).
+        #[arg(long, default_value_t = 20.0)]
+        check_depth: f64,
+        /// Parties simulées par classe et par flop pour le contrôle.
+        #[arg(long, default_value_t = 4_000)]
+        check_samples: u64,
+        /// Budget de RAM de postflop-solver pour le contrôle (Mio).
+        #[arg(long, default_value_t = 2_500)]
+        check_ram_mb: u64,
+        /// Plafond de l'arbre GTO Wizard (s).
+        #[arg(long, default_value_t = 1_800.0)]
+        gtow_max_seconds: f64,
+        #[command(flatten)]
+        report: ReportArgs,
     },
 }
 
@@ -131,6 +255,117 @@ fn seconds(s: f64) -> Duration {
 
 fn all_cores() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// Écrit le rapport (fichier donné ou par défaut) et affiche son paragraphe markdown.
+fn save_report(
+    data: &DataDir,
+    bench: &str,
+    out: Option<PathBuf>,
+    r: &serde_json::Value,
+) -> Result<(), String> {
+    let out = out.unwrap_or_else(|| default_out(&data.root, bench));
+    write_report(r, &out)?;
+    if let Some(md) = r["markdown"].as_str() {
+        println!("\n{md}");
+    }
+    println!("Rapport : {}.", out.display());
+    Ok(())
+}
+
+fn bench(which: BenchCmd, data: &DataDir) -> Result<ExitCode, String> {
+    match which {
+        BenchCmd::R1 {
+            threads,
+            bits,
+            max_iterations,
+            max_seconds,
+            report,
+        } => {
+            let opts = R1Options {
+                threads,
+                bits,
+                max_iterations,
+                max_seconds,
+            };
+            let r = worker::bench::r1(&opts, &machine(report.machine.as_deref()))?;
+            save_report(data, "r1", report.out, &r)?;
+        }
+        BenchCmd::R2 {
+            max_ram_mb,
+            soak,
+            soak_window,
+            threads,
+            max_iterations,
+            max_seconds,
+            report,
+        } => {
+            let opts = R2Options {
+                max_ram_mb,
+                threads: threads.unwrap_or_else(all_cores).max(1),
+                soak_s: soak,
+                soak_window_s: soak_window.max(1.0),
+                max_iterations,
+                max_seconds,
+            };
+            let r = worker::bench::r2(&opts, &machine(report.machine.as_deref()))?;
+            save_report(data, "r2", report.out, &r)?;
+        }
+        BenchCmd::R3 {
+            threads,
+            max_ram_mb,
+            max_iterations,
+            report,
+        } => {
+            let opts = R3Options {
+                threads: threads.unwrap_or_else(all_cores).max(1),
+                max_ram_mb,
+                max_iterations,
+            };
+            let r = worker::bench::r3(&opts, &machine(report.machine.as_deref()))?;
+            save_report(data, "r3", report.out, &r)?;
+        }
+        BenchCmd::R4 {
+            depths,
+            threads,
+            abstraction,
+            rate_seconds,
+            first_check,
+            max_seconds,
+            eval_samples,
+            check_depth,
+            check_samples,
+            check_ram_mb,
+            gtow_max_seconds,
+            report,
+        } => {
+            if threads.is_empty() || threads.contains(&0) || depths.iter().any(|d| *d <= 1.0) {
+                return Err("Fils ≥ 1 et profondeurs > 1 bb.".into());
+            }
+            let abstraction = load_abstraction(abstraction, data)?;
+            let max_threads = threads.iter().copied().max().unwrap_or(1);
+            let opts = R4Options {
+                depths,
+                threads,
+                rate_seconds,
+                first_check: first_check.max(1),
+                max_seconds,
+                eval_samples,
+                check_depth,
+                check: CheckOptions {
+                    samples_per_class: check_samples.max(1),
+                    max_ram_mb: check_ram_mb,
+                    threads: max_threads,
+                    ..CheckOptions::default()
+                },
+                gtow_max_seconds,
+                ..R4Options::default()
+            };
+            let r = worker::r4::r4(&opts, abstraction, &machine(report.machine.as_deref()))?;
+            save_report(data, "r4", report.out, &r)?;
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {
@@ -201,8 +436,35 @@ fn main() -> ExitCode {
             }
             AbstractionAction::Verify => abstraction_cmd::verify(&data).map(|_| ExitCode::SUCCESS),
         },
-        Command::PushMirror { server, token } => {
-            worker::mirror::push_mirror(&data, &server, &token).map(|r| {
+        Command::Selftest {
+            threads,
+            report: args,
+        } => {
+            let threads = threads.unwrap_or_else(all_cores).max(1);
+            println!("Contrôles longs (plusieurs minutes)…");
+            let started = std::time::Instant::now();
+            let checks = worker::selftest::run(threads);
+            let mut r = report(&checks, started.elapsed().as_secs_f64());
+            r["bench"] = "selftest".into();
+            r["machine"] =
+                serde_json::to_value(machine(args.machine.as_deref())).unwrap_or_default();
+            let ok = r["ok"].as_bool() == Some(true);
+            println!(
+                "Contrôles longs : {}.",
+                if ok { "tous conformes" } else { "ÉCHEC" }
+            );
+            save_report(&data, "selftest", args.out, &r).map(|()| {
+                if ok {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                }
+            })
+        }
+        Command::Bench { which } => bench(which, &data),
+        Command::PushMirror { server, token, dir } => {
+            let dir = dir.unwrap_or_else(|| data.solutions());
+            worker::mirror::push_mirror(&dir, &server, &token).map(|r| {
                 if r.errors == 0 {
                     ExitCode::SUCCESS
                 } else {

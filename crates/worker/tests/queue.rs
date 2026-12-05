@@ -525,6 +525,36 @@ fn push_mirror(server: &TestServer, data: &Path) -> (bool, String) {
     (ok, w.output())
 }
 
+/// `push-mirror --dir` : dossier source explicite (solutions calculées ailleurs, copiées ici),
+/// sans dossier de données.
+#[test]
+fn push_mirror_from_dir() {
+    let server = TestServer::start(2.0, "trivial");
+    let dir = temp_dir("mirror-dir");
+    std::fs::create_dir_all(&dir).unwrap();
+    let bytes = PreflopSolution::uniform(9.0, &TreeConfig::v1(), "trivial").encode();
+    std::fs::write(dir.join(format!("{}.pfsol", sha256_hex(&bytes))), &bytes).unwrap();
+    let mut w = WorkerProc::spawn(&[
+        "push-mirror",
+        "--server",
+        &server.url,
+        "--token",
+        TOKEN,
+        "--dir",
+        dir.to_str().unwrap(),
+    ]);
+    let ok = w.wait_exit().success();
+    std::thread::sleep(Duration::from_millis(100));
+    let out = w.output();
+    assert!(ok, "{out}");
+    assert!(
+        out.contains("1 fichier(s), 1 téléversé(s), 0 déjà présent(s), 0 ignoré(s)"),
+        "{out}"
+    );
+    assert_eq!(server.count("solutions"), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn push_mirror_is_idempotent() {
     let server = TestServer::start(2.0, "trivial");

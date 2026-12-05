@@ -5,10 +5,14 @@
 //! Dossier de données (`--data-dir`, `~/poker-solver-data` par défaut) : `abstraction/` (tables),
 //! `checkpoints/<clé du job>/` (points de contrôle), `solutions/` (copie locale des solutions).
 
+pub mod abstraction_check;
 pub mod abstraction_cmd;
+pub mod bench;
 pub mod client;
 pub mod mirror;
+pub mod r4;
 pub mod run;
+pub mod selftest;
 pub mod solve;
 
 use engine::abstraction::{AbstractionConfig, Bucketer, TableAbstraction, TrivialAbstraction};

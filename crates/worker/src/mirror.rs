@@ -1,10 +1,11 @@
 //! `worker push-mirror` : re-téléverse toute la copie locale (`solutions/*.pfsol`, spec 1.2 § 8.2),
-//! par exemple vers le VPS reconstruit. Idempotent : le serveur ne crée ni ligne ni fichier pour
+//! par exemple vers le VPS reconstruit, ou un autre dossier (`--dir`, solutions calculées sur une
+//! autre machine). Idempotent : le serveur ne crée ni ligne ni fichier pour
 //! une solution qu'il a déjà (200 au lieu de 201).
 
-use crate::DataDir;
 use crate::client::{Client, HttpError};
 use engine::preflop::sha256_hex;
+use std::path::Path;
 
 /// Bilan d'un passage.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -19,10 +20,10 @@ pub struct MirrorReport {
     pub errors: usize,
 }
 
-/// Téléverse chaque `*.pfsol` du dossier des solutions, par ordre de nom.
-pub fn push_mirror(data: &DataDir, server: &str, token: &str) -> Result<MirrorReport, String> {
-    let dir = data.solutions();
-    let mut paths: Vec<_> = std::fs::read_dir(&dir)
+/// Téléverse chaque `*.pfsol` de `dir` (la copie locale `solutions/` du dossier de données, ou un
+/// dossier donné par `--dir`), par ordre de nom.
+pub fn push_mirror(dir: &Path, server: &str, token: &str) -> Result<MirrorReport, String> {
+    let mut paths: Vec<_> = std::fs::read_dir(dir)
         .map_err(|e| format!("Lecture de {} impossible : {e}.", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "pfsol"))
