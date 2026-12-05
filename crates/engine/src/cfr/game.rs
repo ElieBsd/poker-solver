@@ -42,6 +42,12 @@ pub trait Game: Sync {
     fn next(&self, s: &Self::State, action: usize) -> Self::State;
     fn infoset(&self, s: &Self::State) -> usize;
     fn layout(&self) -> &InfosetLayout;
+    /// Empreinte du jeu, écrite dans les points de contrôle du MCCFR : une reprise exige la même.
+    /// Deux jeux de même disposition mais de règles différentes (autre profondeur, autre
+    /// abstraction…) doivent avoir des empreintes différentes. Vide par défaut.
+    fn fingerprint(&self) -> String {
+        String::new()
+    }
 }
 
 /// Disposition des tables, par blocs : un bloc est une suite d'ensembles d'information

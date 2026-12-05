@@ -246,7 +246,6 @@ pub enum PostNode {
     Decision {
         street: Street,
         actor: Seat,
-        n_actions: u8,
         actions: Vec<PostAction>,
         children: Vec<u32>,
     },
@@ -326,7 +325,7 @@ impl PreflopTree {
         }
     }
 
-    /// Mémoire des tables MCCFR (regrets et sommes de stratégie, `f32`) : 169 ensembles par nœud
+    /// Mémoire des tables MCCFR (regrets `f32`, sommes de stratégie `f64`) : 169 ensembles par nœud
     /// préflop, `buckets[street − flop]` par nœud postflop ; base de `min_ram_mb`. Calculée par
     /// `AtomicTables::memory_bytes` sur la disposition correspondante.
     pub fn memory_bytes(&self, buckets: [u16; 3]) -> u64 {
@@ -361,8 +360,8 @@ impl PreflopTree {
             .flat_map(|e| &e.nodes)
             .filter_map(|n| match n {
                 PostNode::Decision {
-                    street, n_actions, ..
-                } => Some((*street, *n_actions)),
+                    street, actions, ..
+                } => Some((*street, actions.len() as u8)),
                 _ => None,
             })
     }
@@ -636,7 +635,6 @@ impl PostBuilder<'_> {
         self.nodes[idx as usize] = PostNode::Decision {
             street: st.street,
             actor: st.actor,
-            n_actions: actions.len() as u8,
             actions,
             children,
         };
@@ -912,11 +910,9 @@ mod tests {
             PostNode::Decision {
                 street,
                 actor,
-                n_actions,
                 actions,
                 children,
             } => {
-                assert_eq!(*n_actions as usize, actions.len());
                 assert_eq!(children.len(), actions.len());
                 (*street, *actor, actions.clone(), children.clone())
             }
@@ -983,43 +979,100 @@ mod tests {
         assert_eq!(acts, [Fold, Call, Jam]);
     }
 
+    /// Situation d'un parcours de contrôle postflop : mise de chacun au début de la street,
+    /// engagé sur la street (SB, BB), mises ou relances sur la street.
+    #[derive(Clone, Copy)]
+    struct Walk {
+        street: Street,
+        base: f64,
+        put: [f64; 2],
+        aggr: u8,
+    }
+
     /// Parcourt un arbre postflop : au plus `max` mises ou relances par street, actions sans
-    /// doublon, abattage à la river ou après un tapis payé.
-    fn check_postflop(tree: &PostflopTree, i: u32, street: Street, aggr: u8, max: u8) {
+    /// doublon, streets dans l'ordre ; gains de passe = jetons engagés par celui qui passe (signe
+    /// du siège) ; abattage après un tapis payé avec `pot_each` = tapis, sinon avec la mise de
+    /// chacun à la fin de la river.
+    fn check_postflop(tree: &PostflopTree, i: u32, w: Walk, max: u8) {
+        let stack = tree.pot_each + tree.stack_left;
         match &tree.nodes[i as usize] {
             PostNode::Decision {
-                street: st,
+                street,
+                actor,
                 actions,
                 children,
-                ..
             } => {
-                assert_eq!(*st, street);
+                assert_eq!(*street, w.street);
+                let (me, opp) = (actor.index(), actor.other().index());
                 for (k, a) in actions.iter().enumerate() {
                     assert!(!actions[..k].contains(a), "doublon {a:?}");
-                    let aggr = aggr
-                        + u8::from(matches!(
-                            a,
-                            PostAction::Bet(_) | PostAction::Raise(_) | PostAction::Jam
-                        ));
-                    assert!(aggr <= max, "{aggr} mises ou relances sur la street");
-                    check_postflop(tree, children[k], street, aggr, max);
+                    let mut next = w;
+                    let child = &tree.nodes[children[k] as usize];
+                    match *a {
+                        PostAction::Fold => {
+                            let committed = w.base + w.put[me];
+                            let sb_gain = if *actor == Seat::Sb {
+                                -committed
+                            } else {
+                                committed
+                            };
+                            assert_eq!(*child, PostNode::Fold { sb_gain }, "passe");
+                            continue;
+                        }
+                        PostAction::Call if w.base + w.put[opp] >= stack - EPS => {
+                            assert_eq!(*child, PostNode::Showdown { pot_each: stack });
+                            continue;
+                        }
+                        PostAction::Call => next.put[me] = w.put[opp],
+                        PostAction::Check => {}
+                        PostAction::Bet(x) | PostAction::Raise(x) => {
+                            next.put[me] = x;
+                            next.aggr += 1;
+                        }
+                        PostAction::Jam => {
+                            next.put[me] = stack - w.base;
+                            next.aggr += 1;
+                        }
+                    }
+                    assert!(next.aggr <= max, "{} mises ou relances", next.aggr);
+                    if let PostNode::Showdown { pot_each } = child {
+                        assert_eq!(w.street, Street::River, "abattage avant la river");
+                        assert_eq!(next.put[0], next.put[1]);
+                        assert!((pot_each - (w.base + next.put[0])).abs() <= EPS);
+                    } else if let PostNode::NextStreet { .. } = child {
+                        assert_eq!(next.put[0], next.put[1]);
+                        next.base += next.put[0];
+                        next.put = [0.0, 0.0];
+                    }
+                    check_postflop(tree, children[k], next, max);
                 }
             }
             PostNode::NextStreet { child } => {
-                let next = match street {
+                let street = match w.street {
                     Street::Flop => Street::Turn,
                     Street::Turn => Street::River,
                     other => panic!("street suivante après {other:?}"),
                 };
-                check_postflop(tree, *child, next, 0, max);
+                let next = Walk {
+                    street,
+                    aggr: 0,
+                    ..w
+                };
+                check_postflop(tree, *child, next, max);
             }
-            PostNode::Fold { sb_gain } => {
-                assert!(sb_gain.abs() <= tree.pot_each + tree.stack_left + EPS)
-            }
-            PostNode::Showdown { pot_each } => {
-                assert!(*pot_each <= tree.pot_each + tree.stack_left + EPS);
-            }
+            // Contrôlés par le nœud parent.
+            PostNode::Fold { .. } | PostNode::Showdown { .. } => {}
         }
+    }
+
+    fn check_entry(tree: &PostflopTree, max: u8) {
+        let start = Walk {
+            street: Street::Flop,
+            base: tree.pot_each,
+            put: [0.0, 0.0],
+            aggr: 0,
+        };
+        check_postflop(tree, 0, start, max);
     }
 
     #[test]
@@ -1029,14 +1082,14 @@ mod tests {
             let t = PreflopTree::build(s, &v1);
             assert!(!t.entries.is_empty());
             for e in &t.entries {
-                check_postflop(e, 0, Street::Flop, 0, v1.postflop.max_raises);
+                check_entry(e, v1.postflop.max_raises);
             }
         }
         let mut cfg = TreeConfig::v1();
         cfg.postflop.max_raises = 1;
         let t = PreflopTree::build(100.0, &cfg);
         for e in &t.entries {
-            check_postflop(e, 0, Street::Flop, 0, 1);
+            check_entry(e, 1);
         }
     }
 
@@ -1058,6 +1111,13 @@ mod tests {
         assert_eq!(actions(10.0, &g, "limp"), "check raise:2.5 raise:4 jam");
         assert_eq!(actions(10.0, &g, "limp/raise:2.5"), "fold call jam");
         assert_eq!(actions(10.0, &g, "limp/raise:4"), "fold call jam");
+    }
+
+    #[test]
+    fn v1_hash_is_frozen() {
+        // Changer cette empreinte change toutes les `solver_key` (solutions à recalculer) : à ne
+        // faire qu'avec une nouvelle `SOLVER_VERSION`.
+        assert_eq!(TreeConfig::v1().hash(), "8d722947");
     }
 
     #[test]
@@ -1115,8 +1175,8 @@ mod tests {
             assert!(m > last);
             last = m;
         }
-        // Tapis/passe : 2 nœuds à 2 actions, 169 classes, 2 tables f32.
+        // Tapis/passe : 2 nœuds à 2 actions, 169 classes, regrets f32 et sommes f64.
         let t = PreflopTree::build(10.0, &TreeConfig::jam_fold());
-        assert_eq!(t.memory_bytes(buckets), 2 * 169 * 2 * 2 * 4);
+        assert_eq!(t.memory_bytes(buckets), 2 * 169 * 2 * (4 + 8));
     }
 }

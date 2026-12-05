@@ -8,7 +8,8 @@
 //!
 //! Fils : `std::thread::scope`, le fil `i` tire avec `Rng::seeded(seed + i)` ; chaque fil prend
 //! la prochaine itération d'un compteur partagé jusqu'à la fin ou au drapeau d'arrêt. Avec un
-//! seul fil, le calcul est déterministe, et une reprise depuis un point de contrôle aussi.
+//! seul fil, le calcul est déterministe, et une reprise depuis un point de contrôle aussi ; les
+//! additions y sont de simples lectures-écritures (mêmes bits que la comparaison-échange).
 
 use super::checkpoint::{self, Header};
 use super::game::{Game, MAX_SEATS, NodeType};
@@ -64,6 +65,7 @@ impl<'g, G: Game> Mccfr<'g, G> {
         let end = self.iteration.saturating_add(iterations);
         let next = AtomicU64::new(self.iteration);
         let (game, tables, linear) = (self.game, &self.tables, self.opts.linear);
+        let exclusive = self.rngs.len() == 1;
         let next_ref = &next;
         std::thread::scope(|scope| {
             for rng in &mut self.rngs {
@@ -72,6 +74,7 @@ impl<'g, G: Game> Mccfr<'g, G> {
                         game,
                         tables,
                         rng,
+                        exclusive,
                         scratch: Vec::new(),
                     };
                     let root = game.root();
@@ -104,19 +107,47 @@ impl<'g, G: Game> Mccfr<'g, G> {
 
     /// Écrit itération, générateurs et tables (fichier temporaire puis renommage).
     pub fn save_checkpoint(&self, path: &Path) -> io::Result<()> {
+        self.save_checkpoint_with(path, &[])
+    }
+
+    /// Comme `save_checkpoint`, avec des octets de l'appelant (état de sa boucle de calcul) rendus
+    /// tels quels par `load_checkpoint_with`.
+    pub fn save_checkpoint_with(&self, path: &Path, extra: &[u8]) -> io::Result<()> {
         let header = Header {
             iteration: self.iteration,
             seed: self.opts.seed,
             linear: self.opts.linear,
+            fingerprint: self.game.fingerprint(),
+            extra: extra.to_vec(),
             rngs: self.rngs.clone(),
         };
         checkpoint::write(path, &header, self.game.layout(), &self.tables)
     }
 
-    /// Reprend un calcul ; le point de contrôle doit avoir été écrit pour la même disposition et
-    /// les mêmes options (nombre de fils, graine, pondération), sinon `InvalidData`.
+    /// Reprend un calcul ; le point de contrôle doit avoir été écrit pour la même disposition, la
+    /// même empreinte de jeu et les mêmes options (nombre de fils, graine, pondération), sinon
+    /// `InvalidData`.
     pub fn load_checkpoint(game: &'g G, opts: MccfrOptions, path: &Path) -> io::Result<Self> {
+        Ok(Self::load_checkpoint_with(game, opts, path)?.0)
+    }
+
+    /// Comme `load_checkpoint`, et rend les octets de l'appelant écrits avec le point de contrôle.
+    pub fn load_checkpoint_with(
+        game: &'g G,
+        opts: MccfrOptions,
+        path: &Path,
+    ) -> io::Result<(Self, Vec<u8>)> {
         let (header, tables) = checkpoint::read(path, game.layout())?;
+        if header.fingerprint != game.fingerprint() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "point de contrôle écrit pour le jeu {:?}, demandé {:?}",
+                    header.fingerprint,
+                    game.fingerprint()
+                ),
+            ));
+        }
         let saved = MccfrOptions {
             threads: header.rngs.len(),
             seed: header.seed,
@@ -134,13 +165,16 @@ impl<'g, G: Game> Mccfr<'g, G> {
             (2..=MAX_SEATS).contains(&game.num_players()),
             "2 ou 3 sièges"
         );
-        Ok(Mccfr {
-            game,
-            opts,
-            tables,
-            iteration: header.iteration,
-            rngs: header.rngs,
-        })
+        Ok((
+            Mccfr {
+                game,
+                opts,
+                tables,
+                iteration: header.iteration,
+                rngs: header.rngs,
+            },
+            header.extra,
+        ))
     }
 }
 
@@ -149,6 +183,8 @@ struct Walker<'a, G: Game> {
     game: &'a G,
     tables: &'a AtomicTables,
     rng: &'a mut Rng,
+    /// Seul fil à écrire dans les tables.
+    exclusive: bool,
     /// Pile partagée par la récursion : stratégie courante puis valeurs d'action de chaque nœud.
     scratch: Vec<f64>,
 }
@@ -193,12 +229,16 @@ impl<G: Game> Walker<'_, G> {
                         self.scratch.push(va);
                     }
                     for (a, cell) in self.tables.regrets[range].iter().enumerate() {
-                        tables::add(cell, weight * (self.scratch[base + k + a] - v));
+                        tables::add(
+                            cell,
+                            weight * (self.scratch[base + k + a] - v),
+                            self.exclusive,
+                        );
                     }
                     v
                 } else {
                     for (a, cell) in self.tables.strategy_sum[range].iter().enumerate() {
-                        tables::add(cell, weight * self.scratch[base + a]);
+                        tables::add_sum(cell, weight * self.scratch[base + a], self.exclusive);
                     }
                     let a = self.rng.pick(&self.scratch[base..base + k]);
                     self.scratch.truncate(base);
@@ -228,11 +268,17 @@ mod tests {
     }
 
     /// Bits des deux tables.
-    fn bits(t: &AtomicTables) -> (Vec<u32>, Vec<u32>) {
-        let read = |v: &[std::sync::atomic::AtomicU32]| {
-            v.iter().map(|x| x.load(Ordering::Relaxed)).collect()
-        };
-        (read(&t.regrets), read(&t.strategy_sum))
+    fn bits(t: &AtomicTables) -> (Vec<u32>, Vec<u64>) {
+        (
+            t.regrets
+                .iter()
+                .map(|x| x.load(Ordering::Relaxed))
+                .collect(),
+            t.strategy_sum
+                .iter()
+                .map(|x| x.load(Ordering::Relaxed))
+                .collect(),
+        )
     }
 
     fn solve<G: Game>(g: &G, o: MccfrOptions, iterations: u64) -> Mccfr<'_, G> {
@@ -303,13 +349,14 @@ mod tests {
 
         let mut first = Mccfr::new(&g, opts(1, 11));
         first.run(10_000, &stop);
-        first.save_checkpoint(&path).unwrap();
+        first.save_checkpoint_with(&path, b"etat").unwrap();
         assert!(
             !dir.join("leduc.ck.tmp").exists(),
             "fichier temporaire restant"
         );
         drop(first);
-        let mut resumed = Mccfr::load_checkpoint(&g, opts(1, 11), &path).unwrap();
+        let (mut resumed, extra) = Mccfr::load_checkpoint_with(&g, opts(1, 11), &path).unwrap();
+        assert_eq!(extra, b"etat");
         assert_eq!(resumed.iteration(), 10_000);
         resumed.run(10_000, &stop);
         assert_eq!(resumed.iteration(), 20_000);

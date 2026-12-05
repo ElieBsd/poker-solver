@@ -1,13 +1,16 @@
 //! Points de contrôle du MCCFR (spec § 7.3) : fichier binaire, entiers en petit-boutiste.
 //!
 //! ```text
-//! "PSMCCFR1"                   8 octets
+//! "PSMCCFR2"                   8 octets
 //! itération, graine            u64, u64
 //! pondération linéaire         u8 (0 ou 1)
+//! empreinte du jeu             u64 (longueur) + octets UTF-8 (`Game::fingerprint`)
+//! données de l'appelant        u64 (longueur) + octets (opaques)
 //! ensembles, longueur, blocs   u64 × 3 (disposition du jeu)
 //! nombre de générateurs n      u64
 //! états des générateurs        n × 4 × u64
-//! regrets, sommes de stratégie 2 × longueur × u32 (bits des f32)
+//! regrets                      longueur × u32 (bits des f32)
+//! sommes de stratégie          longueur × u64 (bits des f64)
 //! ```
 //!
 //! Écrit dans `<chemin>.tmp`, synchronisé, puis renommé : un point de contrôle visible est
@@ -19,9 +22,13 @@ use super::tables::AtomicTables;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-const MAGIC: &[u8; 8] = b"PSMCCFR1";
+const MAGIC: &[u8; 8] = b"PSMCCFR2";
+/// Bornes de lecture des champs de longueur variable (un fichier corrompu ne fait pas allouer
+/// des gigaoctets).
+const MAX_FINGERPRINT: u64 = 4096;
+const MAX_EXTRA: u64 = 1 << 30;
 
 /// Tout ce qu'il faut, avec les tables, pour reprendre un calcul.
 #[derive(Debug, PartialEq)]
@@ -29,6 +36,8 @@ pub(crate) struct Header {
     pub iteration: u64,
     pub seed: u64,
     pub linear: bool,
+    pub fingerprint: String,
+    pub extra: Vec<u8>,
     pub rngs: Vec<Rng>,
 }
 
@@ -55,6 +64,10 @@ pub(crate) fn write(
     w.write_all(&header.iteration.to_le_bytes())?;
     w.write_all(&header.seed.to_le_bytes())?;
     w.write_all(&[u8::from(header.linear)])?;
+    for bytes in [header.fingerprint.as_bytes(), &header.extra[..]] {
+        w.write_all(&(bytes.len() as u64).to_le_bytes())?;
+        w.write_all(bytes)?;
+    }
     let rest = layout_shape(layout)
         .into_iter()
         .chain([header.rngs.len() as u64])
@@ -62,10 +75,11 @@ pub(crate) fn write(
     for x in rest {
         w.write_all(&x.to_le_bytes())?;
     }
-    for table in [&tables.regrets, &tables.strategy_sum] {
-        for x in table {
-            w.write_all(&x.load(Ordering::Relaxed).to_le_bytes())?;
-        }
+    for x in &tables.regrets {
+        w.write_all(&x.load(Ordering::Relaxed).to_le_bytes())?;
+    }
+    for x in &tables.strategy_sum {
+        w.write_all(&x.load(Ordering::Relaxed).to_le_bytes())?;
     }
     let file = w.into_inner().map_err(|e| e.into_error())?;
     file.sync_all()?;
@@ -107,6 +121,18 @@ pub(crate) fn read(path: &Path, layout: &InfosetLayout) -> io::Result<(Header, A
         1 => true,
         _ => return Err(invalid("drapeau de pondération invalide")),
     };
+    let bytes_at = |r: &mut BufReader<File>, max: u64| -> io::Result<Vec<u8>> {
+        let n = u64_at(r)?;
+        if n > max {
+            return Err(invalid(format!("champ de {n} octets")));
+        }
+        let mut b = vec![0u8; n as usize];
+        r.read_exact(&mut b).map_err(eof)?;
+        Ok(b)
+    };
+    let fingerprint = String::from_utf8(bytes_at(&mut r, MAX_FINGERPRINT)?)
+        .map_err(|_| invalid("empreinte du jeu illisible"))?;
+    let extra = bytes_at(&mut r, MAX_EXTRA)?;
     let shape = [u64_at(&mut r)?, u64_at(&mut r)?, u64_at(&mut r)?];
     if shape != layout_shape(layout) {
         return Err(invalid(format!(
@@ -129,18 +155,21 @@ pub(crate) fn read(path: &Path, layout: &InfosetLayout) -> io::Result<(Header, A
         rngs.push(Rng { state });
     }
     let len = layout.table_len();
-    let mut table = || -> io::Result<Vec<AtomicU32>> {
-        let mut out = Vec::with_capacity(len);
-        let mut b = [0u8; 4];
-        for _ in 0..len {
-            r.read_exact(&mut b).map_err(eof)?;
-            out.push(AtomicU32::new(u32::from_le_bytes(b)));
-        }
-        Ok(out)
-    };
+    let mut regrets = Vec::with_capacity(len);
+    let mut b = [0u8; 4];
+    for _ in 0..len {
+        r.read_exact(&mut b).map_err(eof)?;
+        regrets.push(AtomicU32::new(u32::from_le_bytes(b)));
+    }
+    let mut strategy_sum = Vec::with_capacity(len);
+    let mut b = [0u8; 8];
+    for _ in 0..len {
+        r.read_exact(&mut b).map_err(eof)?;
+        strategy_sum.push(AtomicU64::new(u64::from_le_bytes(b)));
+    }
     let tables = AtomicTables {
-        regrets: table()?,
-        strategy_sum: table()?,
+        regrets,
+        strategy_sum,
     };
     if r.read(&mut [0u8; 1])? != 0 {
         return Err(invalid("octets en trop à la fin du point de contrôle"));
@@ -149,6 +178,8 @@ pub(crate) fn read(path: &Path, layout: &InfosetLayout) -> io::Result<(Header, A
         iteration,
         seed,
         linear,
+        fingerprint,
+        extra,
         rngs,
     };
     Ok((header, tables))
@@ -166,19 +197,21 @@ mod tests {
         let layout = InfosetLayout::from_counts(&[2, 3, 3]);
         let tables = AtomicTables::new(&layout);
         tables.regrets[3].store(1.5f32.to_bits(), Ordering::Relaxed);
-        tables.strategy_sum[7].store((-0.25f32).to_bits(), Ordering::Relaxed);
+        tables.strategy_sum[7].store((-0.25f64).to_bits(), Ordering::Relaxed);
         let header = Header {
             iteration: 42,
             seed: 9,
             linear: true,
+            fingerprint: "jeu".into(),
+            extra: vec![1, 2, 3],
             rngs: vec![Rng::seeded(1), Rng::seeded(2)],
         };
         write(&path, &header, &layout, &tables).unwrap();
-        // Signature, itération et graine, drapeau, disposition, nombre et états des générateurs,
-        // deux tables de 8 cases.
+        // Signature, itération et graine, drapeau, empreinte, données de l'appelant, disposition,
+        // nombre et états des générateurs, regrets (8 × u32) et sommes (8 × u64).
         assert_eq!(
             std::fs::metadata(&path).unwrap().len(),
-            8 + 16 + 1 + 24 + 8 + 64 + 64
+            8 + 16 + 1 + (8 + 3) + (8 + 3) + 24 + 8 + 64 + 32 + 64
         );
         let (h, t) = read(&path, &layout).unwrap();
         assert_eq!(h, header);
@@ -187,8 +220,13 @@ mod tests {
                 .map(|x| x.load(Ordering::Relaxed))
                 .collect::<Vec<_>>()
         };
+        let bits64 = |v: &[AtomicU64]| {
+            v.iter()
+                .map(|x| x.load(Ordering::Relaxed))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(bits(&t.regrets), bits(&tables.regrets));
-        assert_eq!(bits(&t.strategy_sum), bits(&tables.strategy_sum));
+        assert_eq!(bits64(&t.strategy_sum), bits64(&tables.strategy_sum));
 
         let kind = |p: &Path, l: &InfosetLayout| read(p, l).expect_err("refus attendu").kind();
         // Autre disposition.

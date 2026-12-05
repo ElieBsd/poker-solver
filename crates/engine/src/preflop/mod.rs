@@ -1,8 +1,15 @@
-//! Préflop heads-up complet (spec § 5) : arbre d'actions préflop, arbres postflop abstraits, grille
-//! des profondeurs de la bibliothèque.
+//! Préflop heads-up complet (spec § 5, § 7) : arbre d'actions préflop, arbres postflop abstraits,
+//! grille des profondeurs de la bibliothèque, jeu abstrait pour le MCCFR, évaluation d'une
+//! solution (fréquences et EV par nœud et par classe), stabilité et boucle de calcul.
 
+pub mod evaluate;
+pub mod game;
+pub mod solve;
 pub mod tree;
 
+pub use evaluate::{Evaluation, NodeEval, Stability, evaluate, stability};
+pub use game::{At, Deal, PfState, PreflopGame};
+pub use solve::{SolveError, SolveProgress, SolveSpec, SolveStats, solve_preflop};
 pub use tree::{
     PfAction, PfNode, PostAction, PostNode, PostflopConfig, PostflopTree, PreflopTree, Seat,
     SizeRule, TreeConfig, raise_id,
