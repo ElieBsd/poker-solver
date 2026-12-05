@@ -16,7 +16,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use engine::analysis::{DecisionAnalysis, analyse_hand};
+use engine::analysis::{DecisionAnalysis, NoLibrary, analyse_hand};
 use engine::notation::{HandRecord, SessionCtx, parse_line};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
@@ -60,7 +60,7 @@ async fn prepare(
             let (r, solver) = (r.clone(), state.solver.clone());
             tokio::task::spawn_blocking(move || {
                 let mut source = &*solver;
-                analyse_hand(&r, &mut source)
+                analyse_hand(&r, &mut source, &NoLibrary)
             })
             .await
             .map_err(|e| internal(e).into_response())?
@@ -285,8 +285,9 @@ async fn insert_decisions(
         sqlx::query(
             "INSERT INTO decisions (hand_id, idx, street, seat, played, node_kind, stack_bb, \
                                     sb_post_bb, hero_class, quality, reason, note, best_json, \
-                                    ev_loss_bb, actions_json, exploitability_bb, engine_version) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                    ev_loss_bb, actions_json, exploitability_bb, details_json, \
+                                    stability_bb, tree_path, engine_version) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(hand_id)
         .bind(d.idx as i64)
@@ -304,6 +305,9 @@ async fn insert_decisions(
         .bind(d.ev_loss_bb)
         .bind(to_json(&d.actions)?)
         .bind(d.exploitability_bb)
+        .bind(to_json(&d.details)?)
+        .bind(d.stability_bb)
+        .bind(&d.tree_path)
         .bind(ENGINE_VERSION)
         .execute(&mut *conn)
         .await
@@ -337,6 +341,9 @@ fn decision_from_row(r: &SqliteRow) -> Result<DecisionAnalysis, ApiError> {
         reason: r.get("reason"),
         note: r.get("note"),
         exploitability_bb: r.get("exploitability_bb"),
+        details: json_list(r.get("details_json"))?,
+        stability_bb: r.get("stability_bb"),
+        tree_path: r.get("tree_path"),
     })
 }
 
@@ -434,4 +441,76 @@ pub(crate) async fn load_hand(
         prev_id,
         next_id,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::open_db;
+    use engine::analysis::{ActionEv, NodeKind, Quality};
+    use engine::rules::Street;
+
+    fn decision(idx: usize) -> DecisionAnalysis {
+        DecisionAnalysis {
+            idx,
+            street: Street::Preflop,
+            seat: 1,
+            played: "call".into(),
+            node: Some(NodeKind::BbVsOpen),
+            stack_bb: Some(40.0),
+            sb_post_bb: Some(0.5),
+            hero_class: "AJo".into(),
+            actions: vec![ActionEv {
+                action: "raise:10.5".into(),
+                // Mélange f·A + (1 − f)·B : mantisse complète, relue au bit près.
+                ev_bb: 3.0 / 7.0 * 1.169_614_298 + 4.0 / 7.0 * 1.989_614_231,
+                gto_freq: 0.25,
+            }],
+            best: vec!["raise:10.5".into()],
+            ev_loss_bb: Some(0.1 + 0.2),
+            quality: Quality::ApproxTree,
+            reason: None,
+            note: Some(
+                "Ton coup est rapproché des tailles 2 et 3 bb de l'arbre : EV perdue approchée."
+                    .into(),
+            ),
+            exploitability_bb: None,
+            details: vec![
+                "Relance de 2,5 bb rapprochée des tailles 2 et 3 bb de l'arbre.".into(),
+                "Petite blinde de 0,33 bb : arbre calculé avec 0,5 bb.".into(),
+            ],
+            stability_bb: Some(0.034),
+            tree_path: Some("raise:3".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn decisions_round_trip_with_tree_fields() {
+        let pool = open_db("sqlite::memory:").await.unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (name, created_at, players_json, hero_index, levels_json, \
+                                   level_index, stacks_json, stacks_estimated_json, next_button) \
+             VALUES ('s', 'now', '[]', 0, '[]', 0, '[]', '[]', 0)",
+        )
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO hands (session_id, seq, created_at, notation, canonical, ctx_json, \
+                                n_players, engine_version) \
+             VALUES (1, 1, 'now', '', '', '{}', 2, 'v')",
+        )
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        // Décision du jalon 1.1 (champs de l'arbre vides) et décision sur l'arbre.
+        let mut plain = decision(0);
+        plain.details = Vec::new();
+        plain.stability_bb = None;
+        plain.tree_path = None;
+        let written = vec![plain, decision(1)];
+        insert_decisions(&mut conn, 1, &written).await.unwrap();
+        assert_eq!(load_decisions(&mut conn, 1).await.unwrap(), written);
+    }
 }

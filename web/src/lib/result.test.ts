@@ -32,7 +32,10 @@ const mainB: DecisionAnalysis = {
 	quality: 'ApproxModel',
 	reason: null,
 	note: null,
-	exploitability_bb: 9.738407785557512e-8
+	exploitability_bb: 9.738407785557512e-8,
+	details: [],
+	stability_bb: null,
+	tree_path: null
 };
 
 // Solution construite à la main : tapis avec K9s (case 18) seulement, call avec AA seulement.

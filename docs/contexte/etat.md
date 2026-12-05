@@ -33,8 +33,8 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | 5 | MCCFR, parallélisme, points de contrôle | Faite, relecture indépendante : approuvée après une passe de correction (reprise sans double allocation des tables) |
 | 6 | Arbre préflop HU et postflop abstrait | Faite, relecture indépendante : approuvée (seuils, règle des 40 %, gains terminaux et règle des 2/3 vérifiés ; mémoire 42,4 Mo à 150 bb recoupée) |
 | 7 | Jeu préflop abstrait, solveur, évaluation, stabilité | Faite, relecture indépendante : approuvée après une passe de correction (stabilité finale sur plafond = dernière paire doublante) ; sommes de stratégie en f64 (écart à la spec § 7.2 consigné) |
-| 8 | Format des solutions et bibliothèque | Faite, revue en attente |
-| 9 | Analyse d'une main sur l'arbre préflop | À faire |
+| 8 | Format des solutions et bibliothèque | Faite, relecture indépendante : approuvée (décodage sans panique ni allocation pilotée par une longueur forgée ; repli § 9.4 confirmé) |
+| 9 | Analyse d'une main sur l'arbre préflop | Faite, revue en attente |
 | 10 | Serveur : file de jobs, ouvriers, solutions | À faire |
 | 11 | Serveur : bibliothèque, nœud préflop, ré-analyse | À faire |
 | 12 | Binaire worker | À faire |
@@ -132,18 +132,7 @@ Relecture indépendante : approuvée (seuils, règle des 40 %, gains terminaux e
 
 Reste : l'arbre de comparaison GTO Wizard ne se contrôle qu'au R4.
 
-## Tâche 8 (1.2) : faite, revue en attente
-
-Fait : `preflop::solution` (`PreflopSolution`, `SolutionHeader`, `encode`/`decode`, `uniform`, `solver_key`, `sha256_hex`, `SolutionError`) et `preflop::library` (`Library`, `LibNode`, `pseudo_harmonic`) ; dépendance `zstd` 0.13 sous la feature `solver`. Choix dans `decisions.md`.
-
-Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
-- `cargo test -p engine --lib preflop::` : 41 passés, 2 ignorés (mesures). Nouveaux : `encode_decode_round_trip` (bit à bit, NaN compris ; octets altérés au milieu, à la fin et dans l'en-tête, fichier tronqué, texte étranger : erreur), `unknown_stability_survives_json` (stabilité et durée infinies : aller-retour), `solver_key_format`, `sha256_known_value`, `pseudo_harmonic_values` (1/6 à 1e-12, 1 en A, 0 en B), `interpolates_between_depths` (13,4 bb : EV 1,4, `depths == (13, Some(14))`), `no_interpolation_across_structure` (19,6 bb : nœud de 20 bb, égalité 19,5 : 19 bb), `holes_and_bounds`, `latest_solution_per_depth_wins`, `unknown_stability_is_infinite`. Rouge d'abord pour la bibliothèque (6 échecs, fonctions en `todo!()`) ; le format a été écrit d'un bloc avec ses tests (pas de rouge séparé).
-- Taille : `uniform(150, v1)` encodé = 685 octets (20 nœuds ; 522 octets à 5 bb, 611 à 20 bb), très en dessous de 1 Mo ; une vraie solution (valeurs non répétitives) pèsera au plus ses tableaux bruts, 20 nœuds × (2 × 169 × actions + 338) f32 ≈ 150 Ko avant compression à 150 bb.
-- `cargo test --workspace` vert (moteur 184 passés, 27 ignorés), clippy `--all-targets -D warnings`, fmt, `cargo build -p engine --no-default-features` propres. Aucun type TS modifié.
-
-Reste : le serveur (tâche 11) charge les fichiers et appelle `Library::node` ; l'ouvrier (tâche 12) appelle `encode` et `min_ram_mb` (formule dans `decisions.md`).
-
-## Tâche 7 (1.2) : faite, revue en attente
+## Tâche 7 (1.2) : faite, relue
 
 Fait : `preflop::game` (`PreflopGame::new(S, cfg, abstraction)`, `Deal`, `PfState`, `At` : jeu `cfr::Game` à 2 sièges, donne tirée à la racine, ensembles d'information préflop = (nœud, classe), postflop = (nœud, bucket de la street courante), `play_postflop`), `preflop::evaluate` (`evaluate`, `Evaluation`, `NodeEval`, `sb_value`, `share`, `Stability`, `stability`), `preflop::solve` (`SolveSpec`, `solve_preflop`, `SolveProgress`, `SolveStats`, `SolveError`, points de contrôle et reprise). Noyau : sommes de stratégie du MCCFR en `f64` (écart à la spec § 7.2, mesure ci-dessous), chemin à un fil sans comparaison-échange, `Game::fingerprint`, points de contrôle `PSMCCFR2` (empreinte du jeu, octets de l'appelant). Remarques de la revue de la tâche 6 traitées. Choix dans `decisions.md`.
 
@@ -156,7 +145,33 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
 
 Correction de la revue (2026-12-05) : un plafond atteint juste après un point de mesure rendait une stabilité {0, 0} (évaluation comparée à elle-même) ; désormais la stabilité finale est toujours celle des deux derniers points de mesure, `UNKNOWN` avant le deuxième. Test de régression `cap_right_after_a_single_measurement_is_unknown` (arrêt à 1 000 itérations exactement, reprise avec un plafond de temps nul), rouge sur l'ancien code ({0, 0} au lieu de l'infini).
 
+Relecture indépendante : approuvée après une passe de correction (stabilité finale sur plafond = dernière paire doublante) ; sommes de stratégie en `f64` (écart à la spec § 7.2 consigné).
+
 Reste : `solve_preflop` n'a tourné que sur de petits arbres et l'abstraction triviale ; temps jusqu'à stabilité, écart entre graines et vraies tables au R4 (Mac, tâche 13). L'ouvrier (tâche 12) appelle `solve_preflop` et efface le point de contrôle à la fin ; le format de fichier des solutions (tâche 8) sérialise `Evaluation`.
+
+## Tâche 8 (1.2) : faite, relue
+
+Fait : `preflop::solution` (`PreflopSolution`, `SolutionHeader`, `encode`/`decode`, `uniform`, `solver_key`, `sha256_hex`, `SolutionError`) et `preflop::library` (`Library`, `LibNode`, `pseudo_harmonic`) ; dépendance `zstd` 0.13 sous la feature `solver`. Choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- `cargo test -p engine --lib preflop::` : 41 passés, 2 ignorés (mesures). Nouveaux : `encode_decode_round_trip` (bit à bit, NaN compris ; octets altérés au milieu, à la fin et dans l'en-tête, fichier tronqué, texte étranger : erreur), `unknown_stability_survives_json` (stabilité et durée infinies : aller-retour), `solver_key_format`, `sha256_known_value`, `pseudo_harmonic_values` (1/6 à 1e-12, 1 en A, 0 en B), `interpolates_between_depths` (13,4 bb : EV 1,4, `depths == (13, Some(14))`), `no_interpolation_across_structure` (19,6 bb : nœud de 20 bb, égalité 19,5 : 19 bb), `holes_and_bounds`, `latest_solution_per_depth_wins`, `unknown_stability_is_infinite`. Rouge d'abord pour la bibliothèque (6 échecs, fonctions en `todo!()`) ; le format a été écrit d'un bloc avec ses tests (pas de rouge séparé).
+- Taille : `uniform(150, v1)` encodé = 685 octets (20 nœuds ; 522 octets à 5 bb, 611 à 20 bb), très en dessous de 1 Mo ; une vraie solution (valeurs non répétitives) pèsera au plus ses tableaux bruts, 20 nœuds × (2 × 169 × actions + 338) f32 ≈ 150 Ko avant compression à 150 bb.
+- `cargo test --workspace` vert (moteur 184 passés, 27 ignorés), clippy `--all-targets -D warnings`, fmt, `cargo build -p engine --no-default-features` propres. Aucun type TS modifié.
+
+Relecture indépendante : approuvée (décodage sans panique ni allocation pilotée par une longueur forgée ; repli § 9.4 confirmé). Remarques traitées à la tâche 9 : borne de décompression ramenée de 256 à 16 Mo avec une erreur dédiée (`SolutionError::TooLarge`, test `oversized_payload_is_refused`) ; `no_interpolation_across_structure` couvre désormais un nœud présent à 20 bb seulement (`raise:2/raise:7` : `None` à 19,4 bb, lu à 20 bb à 19,6 bb).
+
+Reste : le serveur (tâche 11) charge les fichiers et appelle `Library::node` ; l'ouvrier (tâche 12) appelle `encode` et `min_ram_mb` (formule dans `decisions.md`).
+
+## Tâche 9 (1.2) : faite, revue en attente
+
+Fait : `engine::analysis` découpé en `analysis/mod.rs` (types, `analyse_hand`, choix de la profondeur, modèle tapis/passe, nœud de l'arbre, textes de la spec § 9.6), `analysis/translate.rs` (ligne réelle vue comme un tête-à-tête SB contre BB, classement des coups, parcours de la ligne dans l'arbre, mapping pseudo-harmonique, mélange des deux nœuds de la dernière action adverse) et `analysis/tree_tests.rs`. `analyse_hand(record, pushfold, library)` ; trait `PreflopSource` (implémenté par `Library`), `NoLibrary` ; `Quality::ApproxTree` ; `DecisionAnalysis` gagne `details`, `stability_bb`, `tree_path` ; `played` vaut `raise:<total en bb>` pour une relance préflop du tête-à-tête. L'arm `unreachable!` sur `NodeKind` a disparu. Serveur : migration `0003_decision_tree_fields.sql` (`details_json`, `stability_bb`, `tree_path` sur `decisions`), écriture et relecture des trois champs, `analyse_hand(…, &NoLibrary)` jusqu'à la tâche 11 (le comportement du serveur suit la spec § 9.2 sans bibliothèque : repli tapis/passe `ApproxModel` jusqu'à 12 bb pour `SbOpen`/`BbVsJam`, `Exact` sous 5 bb seulement, « Profondeur de {S} bb pas encore calculée : voir la page État. » sinon). Front : libellé « ≈ Approché (arbre préflop) » et style du badge (types TS régénérés : `DecisionAnalysis`, `Quality`) ; l'écran de résultat complet est la tâche 15. Choix dans `decisions.md`.
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64) :
+- `cargo test -p engine --lib analysis` : 41 passés. Rouge d'abord (interface posée, analyse du jalon 1.1 inchangée) : 24 échecs sur 41. Les 17 tests du plan (mains de référence de la spec § 14.4 : `ref_main_b_9bb`, `ref_open_20bb`, `ref_bb_vs_limp_30bb`, `ref_translation_40bb` (f = 3/7, EV = 3/7·EV₂ + 4/7·EV₃), `ref_interpolated_13_4bb` (0,6 × EV(13) + 0,4 × EV(14)), `ref_three_button_folds`, `ref_three_button_opens`, `ref_3bb_bb_vs_limp` ; `below_five_pushfold_exact`, `above_150`, `missing_depth_fallback`, `hero_off_tree`, `min_click_below_smallest`, `covering_raise_is_jam`, `small_blind_note`, `unplaceable_line`, `postflop_reason`) et en plus : héros au bouton à 3 joueurs, changement de structure entre 14 et 20 bb (profondeur la plus proche, aussi pour la traduction), aller-retour serde avec les nouveaux champs, propriété « jamais de panique » (proptest, plus long préfixe enregistrable de jetons tirés, 2 ou 3 joueurs, bibliothèque et `NoLibrary` ; 256 cas par défaut, 20 000 cas en 0,4 s en release, dont 3 558 décisions sur l'arbre). Bibliothèque factice : `uniform` aux EV connues dépendant de la profondeur, du chemin et de la classe ; le mélange a été vérifié par mutation (désactivé : `ref_translation_40bb` échoue). Tests du jalon 1.1 : appel `…, &NoLibrary` et textes de la spec § 9.6 ; `exact_below_seven` devient `exact_below_five` (`Exact` sous 5 bb seulement, `ApproxModel` à 5 bb sans bibliothèque).
+- Serveur : `decisions_round_trip_with_tree_fields` (insertion puis relecture d'une décision sur l'arbre, mantisse complète, et d'une décision aux champs vides) : rouge avant la migration, vert après ; `decisions_round_trip_losslessly` et `main_b_end_to_end` inchangés et verts.
+- `cargo test --workspace` (debug) : vert, moteur 206 passés, 27 ignorés ; serveur 15 + 10 + 1 + 18 + 5 + 8 passés. `cargo test -p engine --release analysis` : 41 passés en 0,28 s ; `cargo test -p engine --release preflop` : 43 passés, 2 ignorés ; `cargo test -p server --release` : vert. Clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` propres. Front : `npm run check` 0 erreur, `npm test` 84 passés.
+
+Reste : la tâche 11 branche la vraie `Library` (`analyse_hand(…, &SolverCache, &*library)`) ; la tâche 15 affiche `details`, `stability_bb`, les identifiants `raise:<x>` (aujourd'hui affichés bruts par l'écran de résultat du jalon 1.1) et la ligne de contexte.
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

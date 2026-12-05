@@ -12,7 +12,7 @@
 <span
 	class="badge"
 	class:exact={decision.quality === 'Exact'}
-	class:approx={decision.quality === 'ApproxModel'}
+	class:approx={decision.quality === 'ApproxModel' || decision.quality === 'ApproxTree'}
 	data-testid="badge"
 	title={b.tooltip || undefined}>{b.label}</span
 >

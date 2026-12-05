@@ -15,8 +15,9 @@ use std::io::Read;
 /// Version du format (champ `format` de l'en-tête).
 pub const FORMAT: u32 = 1;
 const MAGIC: &[u8] = b"PFSOL1\n";
-/// Borne de la taille décompressée (contre une archive piégée) : 256 Mo.
-const MAX_RAW: u64 = 256 << 20;
+/// Borne de la taille décompressée (contre une archive piégée) : 16 Mo, quand une vraie solution
+/// pèse au plus ≈ 150 Ko avant compression à 150 bb.
+const MAX_RAW: u64 = 16 << 20;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum SolutionError {
@@ -30,6 +31,8 @@ pub enum SolutionError {
     Json(String),
     #[error("format {0} non pris en charge")]
     Format(u32),
+    #[error("fichier décompressé trop grand (plus de 16 Mo)")]
+    TooLarge,
 }
 
 /// En-tête d'une solution. `stability` vaut `Stability::UNKNOWN` (infini) quand elle n'a pas été
@@ -144,7 +147,7 @@ impl PreflopSolution {
             .and_then(|d| d.take(MAX_RAW + 1).read_to_end(&mut raw))
             .map_err(|e| SolutionError::Zstd(e.to_string()))?;
         if raw.len() as u64 > MAX_RAW {
-            return Err(SolutionError::Truncated);
+            return Err(SolutionError::TooLarge);
         }
         let rest = raw.strip_prefix(MAGIC).ok_or(SolutionError::Magic)?;
         let (len, rest) = rest
@@ -331,6 +334,20 @@ mod tests {
         t.header.duration_s = f64::INFINITY;
         let back = PreflopSolution::decode(&t.encode()).unwrap();
         assert_eq!(back.header, t.header);
+    }
+
+    #[test]
+    fn oversized_payload_is_refused() {
+        // 16 Mo + 1 octet de zéros décompressés (quelques Ko compressés) : erreur dédiée.
+        let raw = vec![0u8; (16 << 20) + 1];
+        let bytes = zstd::bulk::compress(&raw, 1).unwrap();
+        assert_eq!(
+            PreflopSolution::decode(&bytes),
+            Err(SolutionError::TooLarge)
+        );
+        // Exactement 16 Mo : lu jusqu'au bout (puis refusé pour sa signature).
+        let bytes = zstd::bulk::compress(&raw[1..], 1).unwrap();
+        assert_eq!(PreflopSolution::decode(&bytes), Err(SolutionError::Magic));
     }
 
     #[test]

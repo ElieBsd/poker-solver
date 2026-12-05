@@ -358,7 +358,7 @@ async fn missing_and_malformed() {
 /// (raison, note, siège, classe, petite blinde).
 #[tokio::test]
 async fn decisions_round_trip_losslessly() {
-    use engine::analysis::{DecisionAnalysis, DirectSolver, analyse_hand};
+    use engine::analysis::{DecisionAnalysis, DirectSolver, NoLibrary, analyse_hand};
     use engine::notation::{HandRecord, SessionCtx, parse_line};
     let app = app().await;
     let sid = hu_session(&app).await;
@@ -368,6 +368,7 @@ async fn decisions_round_trip_losslessly() {
         let expected = analyse_hand(
             parse_line(&ctx, line).record.as_ref().unwrap(),
             &mut DirectSolver,
+            &NoLibrary,
         );
         let (st, h) = post_hand(&app, sid, line, false).await;
         assert_eq!(st, StatusCode::CREATED, "{line} {h}");

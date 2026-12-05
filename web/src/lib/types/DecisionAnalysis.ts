@@ -10,6 +10,20 @@ export type DecisionAnalysis = {
  */
 idx: number, street: Street, seat: number, 
 /**
- * `jam`, `fold`, `call`, `check`, `limp`, `raise` ou `bet`.
+ * Préflop tête-à-tête : `fold`, `check`, `limp`, `call`, `jam` ou `raise:<total en bb>`
+ * (montant réel, hors arbre compris) ; ailleurs `jam`, `fold`, `call`, `check`, `raise` ou
+ * `bet`.
  */
-played: string, node: NodeKind | null, stack_bb: number | null, sb_post_bb: number | null, hero_class: string, actions: Array<ActionEv>, best: Array<string>, ev_loss_bb: number | null, quality: Quality, reason: string | null, note: string | null, exploitability_bb: number | null, };
+played: string, node: NodeKind | null, stack_bb: number | null, sb_post_bb: number | null, hero_class: string, actions: Array<ActionEv>, best: Array<string>, ev_loss_bb: number | null, quality: Quality, reason: string | null, note: string | null, exploitability_bb: number | null, 
+/**
+ * Lignes d'infobulle de « Approché (arbre préflop) » après la phrase de base (spec § 9.6).
+ */
+details: Array<string>, 
+/**
+ * Stabilité (bb) de la ou des solutions lues, la plus grande ; `None` si non mesurée.
+ */
+stability_bb: number | null, 
+/**
+ * Chemin dans l'arbre du nœud lu (celui de poids ≥ 0,5 quand deux nœuds sont mélangés).
+ */
+tree_path: string | null, };

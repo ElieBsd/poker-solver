@@ -12,10 +12,11 @@ export const ACTION_LABEL: Record<string, string> = {
 	bet: 'Mise'
 };
 
-/** Badge de qualité, spec § 7.2. */
+/** Badge de qualité, spec 1.1 § 7.2 et spec 1.2 § 9.6. */
 export const QUALITY_LABEL: Record<Quality, string> = {
 	Exact: '✓ Exact · tapis/passe',
 	ApproxModel: '≈ Approché (modèle tapis/passe)',
+	ApproxTree: '≈ Approché (arbre préflop)',
 	NoReference: 'Pas de référence'
 };
 

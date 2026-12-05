@@ -1,28 +1,39 @@
-//! Analyse d'une main (spec § 7) : une entrée par décision du héros, dans l'ordre de la main
-//! (actions implicites comprises). Seuls deux nœuds préflop heads-up sont couverts par le modèle
-//! tapis/passe ; tout le reste est « sans référence », avec la raison.
+//! Analyse d'une main (spec 1.1 § 7, spec 1.2 § 9) : une entrée par décision du héros, dans l'ordre
+//! de la main (actions implicites comprises). Décisions préflop d'un tête-à-tête (2 joueurs, ou 3
+//! quand le bouton passe d'abord) : arbre préflop de la bibliothèque, ou modèle tapis/passe pour
+//! `SbOpen` et `BbVsJam` sous 5 bb et en repli ; tout le reste est « sans référence », avec la
+//! raison.
+
+mod translate;
 
 use crate::classes::{class_index, class_label};
 use crate::notation::HandRecord;
+use crate::preflop::{LibNode, Library, Seat};
 use crate::pushfold::{PushFoldError, PushFoldParams, PushFoldSolution, solve_pushfold};
 use crate::rules::{Action, Street};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use translate::{HuLine, Spot, Step};
 
-/// Au plus ce tapis (bb) : qualité `Exact`.
-pub const JAMFOLD_EXACT_MAX_BB: f64 = 7.0;
-/// Au plus ce tapis (bb) : qualité `ApproxModel` ; au-delà, pas de référence.
+/// Sous ce tapis (bb) : tapis/passe exact pour `SbOpen` et `BbVsJam`, arbre de 5 bb sinon.
+pub const TREE_MIN_BB: f64 = 5.0;
+/// Au-delà de ce tapis (bb) : arbre de 150 bb.
+pub const TREE_MAX_BB: f64 = 150.0;
+/// Profondeur pas encore calculée : repli tapis/passe (`ApproxModel`) jusqu'à ce tapis (bb).
 pub const JAMFOLD_APPROX_MAX_BB: f64 = 12.0;
 /// Écart d'EV (bb) en dessous duquel deux actions sont jugées indifférentes.
 pub const INDIFFERENCE_EPS_BB: f64 = 0.01;
+/// Une profondeur de la bibliothèque est lue au centième de bb.
+const DEPTH_EPS: f64 = 0.005;
 
-const REASON_BEYOND: &str =
-    "au-delà de 12 bb, le modèle tapis/passe ne s'applique plus (arbres complets au jalon 1.2).";
-const REASON_OUTSIDE: &str = "Situation préflop hors du modèle tapis/passe (jalon 1.2).";
+const REASON_OUTSIDE_TREE: &str = "Situation préflop hors de l'arbre.";
 const REASON_POSTFLOP: &str = "Décision postflop : analyse prévue au jalon 1.3.";
-const REASON_THREE: &str = "Main à 3 joueurs : analyse prévue en V2.";
+const REASON_THREE: &str =
+    "Main à 3 joueurs où le bouton entre dans le coup : analyse prévue en V2.";
 const NOTE_OUT_OF_MODEL: &str =
     "Ton coup n'existe pas dans le modèle tapis/passe : pas d'EV perdue calculée.";
+const DETAIL_BELOW: &str = "Tapis effectif sous 5 bb : arbre de 5 bb.";
+const DETAIL_ABOVE: &str = "Tapis effectif au-delà de 150 bb : arbre de 150 bb.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -52,6 +63,7 @@ pub enum NodeKind {
 pub enum Quality {
     Exact,
     ApproxModel,
+    ApproxTree,
     NoReference,
 }
 
@@ -71,7 +83,9 @@ pub struct DecisionAnalysis {
     pub idx: usize,
     pub street: Street,
     pub seat: usize,
-    /// `jam`, `fold`, `call`, `check`, `limp`, `raise` ou `bet`.
+    /// Préflop tête-à-tête : `fold`, `check`, `limp`, `call`, `jam` ou `raise:<total en bb>`
+    /// (montant réel, hors arbre compris) ; ailleurs `jam`, `fold`, `call`, `check`, `raise` ou
+    /// `bet`.
     pub played: String,
     pub node: Option<NodeKind>,
     pub stack_bb: Option<f64>,
@@ -84,6 +98,40 @@ pub struct DecisionAnalysis {
     pub reason: Option<String>,
     pub note: Option<String>,
     pub exploitability_bb: Option<f64>,
+    /// Lignes d'infobulle de « Approché (arbre préflop) » après la phrase de base (spec § 9.6).
+    pub details: Vec<String>,
+    /// Stabilité (bb) de la ou des solutions lues, la plus grande ; `None` si non mesurée.
+    pub stability_bb: Option<f64>,
+    /// Chemin dans l'arbre du nœud lu (celui de poids ≥ 0,5 quand deux nœuds sont mélangés).
+    pub tree_path: Option<String>,
+}
+
+/// Bibliothèque de solutions préflop vue par l'analyse (`Library::node` et `Library::depths`).
+pub trait PreflopSource {
+    fn node(&self, stack_bb: f64, path: &str) -> Option<LibNode>;
+    /// Profondeurs calculées, croissantes.
+    fn depths(&self) -> Vec<f64>;
+}
+
+impl PreflopSource for Library {
+    fn node(&self, stack_bb: f64, path: &str) -> Option<LibNode> {
+        Library::node(self, stack_bb, path)
+    }
+    fn depths(&self) -> Vec<f64> {
+        Library::depths(self)
+    }
+}
+
+/// Aucune profondeur calculée.
+pub struct NoLibrary;
+
+impl PreflopSource for NoLibrary {
+    fn node(&self, _: f64, _: &str) -> Option<LibNode> {
+        None
+    }
+    fn depths(&self) -> Vec<f64> {
+        Vec::new()
+    }
 }
 
 /// Fournisseur de solutions tapis/passe (le serveur y branche son cache, tâche 9).
@@ -141,38 +189,244 @@ pub fn fmt_bb_fr(x: f64) -> String {
     }
 }
 
+/// Montant en bb à deux décimales au plus, virgule décimale (« 2 », « 2,5 », « 0,33 », « 16,1 ») :
+/// tailles de relance et petite blinde des textes de la spec § 9.6.
+pub fn fmt_amount_fr(x: f64) -> String {
+    let s = format!("{:.2}", x.abs());
+    let s = s
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .replace('.', ",");
+    if x < 0.0 && s != "0" {
+        format!("\u{2212}{s}")
+    } else {
+        s
+    }
+}
+
 /// Un `Err` mémorisé reste `Err` : le solveur n'est appelé qu'une fois par main.
 type Solved = Result<Arc<PushFoldSolution>, PushFoldError>;
 
-pub fn analyse_hand(record: &HandRecord, solver: &mut dyn PushFoldSource) -> Vec<DecisionAnalysis> {
-    let hero_class =
-        class_label(class_index(record.hero_cards[0], record.hero_cards[1])).to_string();
-    let heads_up = record.players.len() == 2;
-    let eff_chips = record.start_stacks.iter().copied().min().unwrap_or(0);
-    let bb = record.bb.max(1) as f64;
-    let stack_bb = eff_chips as f64 / bb;
-    let sb_post_bb = record.sb as f64 / bb;
-    let sb_seat = record.button;
-    let mut solved: Option<Solved> = None;
-    let mut out = Vec::new();
+/// Ce qui ne dépend que de la main : tête-à-tête, tapis effectif, profondeur lue.
+struct HandCtx<'a> {
+    line: HuLine,
+    hero_seat: Seat,
+    /// Tapis effectif `S` (bb).
+    stack_bb: f64,
+    /// Petite blinde (bb).
+    sb_post_bb: f64,
+    /// Profondeur lue dans la bibliothèque : `S` ramené dans [5, 150].
+    depth: f64,
+    library: &'a dyn PreflopSource,
+    /// Parcours de la ligne dans l'arbre (calculé à la première décision qui en a besoin).
+    walk: Option<Vec<Option<Spot>>>,
+    solved: Option<Solved>,
+    class: usize,
+}
 
+impl HandCtx<'_> {
+    /// Profondeur entre la plus petite et la plus grande profondeur calculée (spec § 9.4).
+    fn depth_computed(&self) -> bool {
+        let ds = self.library.depths();
+        let lo = ds.iter().copied().fold(f64::INFINITY, f64::min);
+        let hi = ds.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        lo - DEPTH_EPS <= self.depth && self.depth <= hi + DEPTH_EPS
+    }
+
+    fn spot(&mut self, step: &Step) -> Option<Spot> {
+        let (library, depth, steps, hero) =
+            (self.library, self.depth, &self.line.steps, self.hero_seat);
+        let walk = self
+            .walk
+            .get_or_insert_with(|| translate::walk(library, depth, steps, hero));
+        let i = steps.iter().position(|s| s.pos == step.pos)?;
+        walk.get(i).cloned().flatten()
+    }
+
+    /// Décision préflop du tête-à-tête (spec § 9.2).
+    fn preflop(&mut self, d: &mut DecisionAnalysis, step: &Step, solver: &mut dyn PushFoldSource) {
+        let s = self.stack_bb;
+        let jam_fold = matches!(step.structural, Some(NodeKind::SbOpen | NodeKind::BbVsJam));
+        if s < TREE_MIN_BB && jam_fold {
+            self.pushfold(d, step, solver, Quality::Exact);
+        } else if self.depth_computed() {
+            match self.spot(step) {
+                Some(spot) => self.tree(d, step, &spot),
+                None => d.reason = Some(REASON_OUTSIDE_TREE.into()),
+            }
+        } else if jam_fold && s <= JAMFOLD_APPROX_MAX_BB {
+            self.pushfold(d, step, solver, Quality::ApproxModel);
+        } else {
+            d.node = step.structural;
+            d.reason = Some(format!(
+                "Profondeur de {} bb pas encore calculée : voir la page État.",
+                fmt_bb_fr(self.depth)
+            ));
+        }
+    }
+
+    /// Modèle tapis/passe du jalon 1.1 (`SbOpen` : tapis ou passer ; `BbVsJam` : payer ou passer).
+    fn pushfold(
+        &mut self,
+        d: &mut DecisionAnalysis,
+        step: &Step,
+        solver: &mut dyn PushFoldSource,
+        quality: Quality,
+    ) {
+        let params = PushFoldParams {
+            stack_bb: self.stack_bb,
+            sb_post_bb: self.sb_post_bb,
+        };
+        let sol = self.solved.get_or_insert_with(|| solver.get(params));
+        // Hors domaine du solveur (par exemple petite blinde ≥ tapis effectif).
+        let Ok(sol) = sol else {
+            d.reason = Some(REASON_OUTSIDE_TREE.into());
+            return;
+        };
+        let c = self.class;
+        let pair = match step.structural {
+            Some(NodeKind::SbOpen) => [
+                ("jam", sol.ev_jam[c] as f64, sol.jam[c] as f64),
+                ("fold", sol.ev_fold_sb as f64, 1.0 - sol.jam[c] as f64),
+            ],
+            Some(NodeKind::BbVsJam) => [
+                ("call", sol.ev_call[c] as f64, sol.call[c] as f64),
+                ("fold", sol.ev_fold_bb as f64, 1.0 - sol.call[c] as f64),
+            ],
+            _ => {
+                d.reason = Some(REASON_OUTSIDE_TREE.into());
+                return;
+            }
+        };
+        d.node = step.structural;
+        d.actions = pair
+            .iter()
+            .map(|&(action, ev_bb, gto_freq)| ActionEv {
+                action: action.to_string(),
+                ev_bb,
+                gto_freq,
+            })
+            .collect();
+        let evs = pair.map(|(a, ev, _)| (a, ev));
+        d.best = best_actions(&evs);
+        let best_ev = evs[0].1.max(evs[1].1);
+        match evs.iter().find(|e| e.0 == d.played) {
+            Some(e) => d.ev_loss_bb = Some((best_ev - e.1).max(0.0)),
+            None => d.note = Some(NOTE_OUT_OF_MODEL.into()),
+        }
+        d.quality = quality;
+        d.exploitability_bb = Some(sol.exploitability_bb);
+    }
+
+    /// Nœud de l'arbre préflop (spec § 9.3 à 9.7).
+    fn tree(&self, d: &mut DecisionAnalysis, step: &Step, spot: &Spot) {
+        let n = &spot.node;
+        let k = n.actions.len();
+        let c = self.class;
+        d.node = Some(n.kind);
+        d.actions = n
+            .actions
+            .iter()
+            .enumerate()
+            .map(|(j, a)| ActionEv {
+                action: a.clone(),
+                ev_bb: n.ev[c * k + j],
+                gto_freq: n.freq[c * k + j],
+            })
+            .collect();
+        let evs: Vec<(&str, f64)> = d
+            .actions
+            .iter()
+            .map(|a| (a.action.as_str(), a.ev_bb))
+            .collect();
+        d.best = best_actions(&evs);
+        let best_ev = evs.iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max);
+        let ev_of = |id: &str| evs.iter().find(|e| e.0 == id).map(|e| e.1);
+        // Coup absent du nœud (passer quand le check est gratuit, relance face à un tapis…) :
+        // pas d'EV perdue.
+        if let Some(placed) = spot.state.place(n, step.mv) {
+            let played_ev = match (placed.exact_id(), placed.between()) {
+                (Some(id), _) => {
+                    d.played = id.to_string();
+                    ev_of(id)
+                }
+                (None, Some((a, b, f))) => {
+                    d.note = Some(format!(
+                        "Ton coup est rapproché des {} de l'arbre : EV perdue approchée.",
+                        placed.sizes_text()
+                    ));
+                    ev_of(a).zip(ev_of(b)).map(|(a, b)| f * a + (1.0 - f) * b)
+                }
+                (None, None) => None,
+            };
+            d.ev_loss_bb = played_ev.map(|ev| (best_ev - ev).max(0.0));
+        }
+        d.quality = Quality::ApproxTree;
+        d.tree_path = Some(spot.path.clone());
+        d.stability_bb = n.stability_bb.is_finite().then_some(n.stability_bb);
+        d.details = translate::interpolation_line(n)
+            .into_iter()
+            .chain(spot.translations.iter().cloned())
+            .collect();
+        if self.stack_bb < TREE_MIN_BB {
+            d.details.push(DETAIL_BELOW.into());
+        } else if self.stack_bb > TREE_MAX_BB {
+            d.details.push(DETAIL_ABOVE.into());
+        }
+        if (self.sb_post_bb - 0.5).abs() > 1e-9 {
+            d.details.push(format!(
+                "Petite blinde de {} bb : arbre calculé avec 0,5 bb.",
+                fmt_amount_fr(self.sb_post_bb)
+            ));
+        }
+    }
+}
+
+/// Coup joué hors tête-à-tête préflop (jalon 1.1) : `raise` si la street était déjà ouverte.
+fn generic_played(action: Action, opened: bool) -> &'static str {
+    match action {
+        Action::Fold => "fold",
+        Action::Check => "check",
+        Action::Call => "call",
+        Action::AllIn => "jam",
+        Action::RaiseTo(_) if opened => "raise",
+        Action::RaiseTo(_) => "bet",
+    }
+}
+
+pub fn analyse_hand(
+    record: &HandRecord,
+    solver: &mut dyn PushFoldSource,
+    library: &dyn PreflopSource,
+) -> Vec<DecisionAnalysis> {
+    let class = class_index(record.hero_cards[0], record.hero_cards[1]);
+    let hero_class = class_label(class).to_string();
+    let bb = f64::from(record.bb.max(1));
+    let mut hand = HuLine::new(record)
+        .filter(|l| record.hero == l.sb_seat || record.hero == l.bb_seat)
+        .map(|line| {
+            let stack_bb = f64::from(line.eff_chips) / bb;
+            HandCtx {
+                hero_seat: if record.hero == line.sb_seat {
+                    Seat::Sb
+                } else {
+                    Seat::Bb
+                },
+                line,
+                stack_bb,
+                sb_post_bb: f64::from(record.sb) / bb,
+                depth: stack_bb.clamp(TREE_MIN_BB, TREE_MAX_BB),
+                library,
+                walk: None,
+                solved: None,
+                class,
+            }
+        });
+    let mut out = Vec::new();
     for street in &record.streets {
         // Une relance ou un tapis a déjà ouvert l'action sur cette street.
         let mut bet_open = street.street == Street::Preflop;
-        let mut first_sb_action_jam: Option<bool> = None;
         for (pos, a) in street.actions.iter().enumerate() {
-            let preflop_hu = heads_up && street.street == Street::Preflop;
-            // Tapis de la SB (spec § 7.1) : `rules` normalise en `Call` un tapis qui ne peut pas
-            // relancer ; toute première action non passée qui atteint le tapis effectif en est un.
-            let is_sb_first = preflop_hu && a.seat == sb_seat && pos == 0;
-            let sb_jam = preflop_hu
-                && a.seat == sb_seat
-                && pos == 0
-                && a.action != Action::Fold
-                && a.to >= eff_chips;
-            if preflop_hu && pos == 0 && a.seat == sb_seat {
-                first_sb_action_jam = Some(sb_jam);
-            }
             let opened = bet_open;
             if matches!(a.action, Action::RaiseTo(_) | Action::AllIn) {
                 bet_open = true;
@@ -180,25 +434,21 @@ pub fn analyse_hand(record: &HandRecord, solver: &mut dyn PushFoldSource) -> Vec
             if a.seat != record.hero {
                 continue;
             }
-            let played = match a.action {
-                Action::Fold => "fold",
-                Action::Check => "check",
-                Action::Call if is_sb_first && !sb_jam => "limp",
-                Action::Call if sb_jam => "jam",
-                Action::Call => "call",
-                Action::AllIn => "jam",
-                Action::RaiseTo(_) if sb_jam => "jam",
-                Action::RaiseTo(_) if opened => "raise",
-                Action::RaiseTo(_) => "bet",
+            let step = match &hand {
+                Some(h) if street.street == Street::Preflop => h.line.step(pos).cloned(),
+                _ => None,
             };
             let mut d = DecisionAnalysis {
                 idx: out.len(),
                 street: street.street,
                 seat: a.seat,
-                played: played.to_string(),
+                played: step.as_ref().map_or_else(
+                    || generic_played(a.action, opened).to_string(),
+                    |s| s.played.clone(),
+                ),
                 node: None,
-                stack_bb: heads_up.then_some(stack_bb),
-                sb_post_bb: heads_up.then_some(sb_post_bb),
+                stack_bb: hand.as_ref().map(|h| h.stack_bb),
+                sb_post_bb: hand.as_ref().map(|h| h.sb_post_bb),
                 hero_class: hero_class.clone(),
                 actions: Vec::new(),
                 best: Vec::new(),
@@ -207,89 +457,26 @@ pub fn analyse_hand(record: &HandRecord, solver: &mut dyn PushFoldSource) -> Vec
                 reason: None,
                 note: None,
                 exploitability_bb: None,
+                details: Vec::new(),
+                stability_bb: None,
+                tree_path: None,
             };
-            if !heads_up {
-                d.reason = Some(REASON_THREE.into());
-                out.push(d);
-                continue;
+            match (&mut hand, step) {
+                (None, _) => d.reason = Some(REASON_THREE.into()),
+                (Some(_), _) if street.street != Street::Preflop => {
+                    d.reason = Some(REASON_POSTFLOP.into())
+                }
+                (Some(h), Some(step)) => h.preflop(&mut d, &step, solver),
+                (Some(_), None) => d.reason = Some(REASON_OUTSIDE_TREE.into()),
             }
-            if street.street != Street::Preflop {
-                d.reason = Some(REASON_POSTFLOP.into());
-                out.push(d);
-                continue;
-            }
-            let node = if is_sb_first {
-                Some(NodeKind::SbOpen)
-            } else if a.seat != sb_seat && pos == 1 && first_sb_action_jam == Some(true) {
-                Some(NodeKind::BbVsJam)
-            } else {
-                None
-            };
-            let Some(node) = node else {
-                d.reason = Some(REASON_OUTSIDE.into());
-                out.push(d);
-                continue;
-            };
-            d.node = Some(node);
-            if stack_bb > JAMFOLD_APPROX_MAX_BB {
-                d.reason = Some(format!(
-                    "Tapis effectif de {} bb : {REASON_BEYOND}",
-                    fmt_bb_fr(stack_bb)
-                ));
-                out.push(d);
-                continue;
-            }
-            let sol = solved.get_or_insert_with(|| {
-                solver.get(PushFoldParams {
-                    stack_bb,
-                    sb_post_bb,
-                })
-            });
-            let Ok(sol) = sol else {
-                // Hors domaine du solveur (par exemple petite blinde ≥ tapis effectif).
-                d.node = None;
-                d.reason = Some(REASON_OUTSIDE.into());
-                out.push(d);
-                continue;
-            };
-            let c = class_index(record.hero_cards[0], record.hero_cards[1]);
-            let (first, second) = match node {
-                NodeKind::SbOpen => (
-                    ("jam", sol.ev_jam[c] as f64, sol.jam[c] as f64),
-                    ("fold", sol.ev_fold_sb as f64, 1.0 - sol.jam[c] as f64),
-                ),
-                NodeKind::BbVsJam => (
-                    ("call", sol.ev_call[c] as f64, sol.call[c] as f64),
-                    ("fold", sol.ev_fold_bb as f64, 1.0 - sol.call[c] as f64),
-                ),
-                other => unreachable!("nœud {other:?} hors du modèle tapis/passe"),
-            };
-            d.actions = [first, second]
-                .iter()
-                .map(|&(action, ev_bb, gto_freq)| ActionEv {
-                    action: action.to_string(),
-                    ev_bb,
-                    gto_freq,
-                })
-                .collect();
-            let evs = [(first.0, first.1), (second.0, second.1)];
-            d.best = best_actions(&evs);
-            let best_ev = first.1.max(second.1);
-            match evs.iter().find(|e| e.0 == played) {
-                Some(e) => d.ev_loss_bb = Some((best_ev - e.1).max(0.0)),
-                None => d.note = Some(NOTE_OUT_OF_MODEL.into()),
-            }
-            d.quality = if stack_bb <= JAMFOLD_EXACT_MAX_BB {
-                Quality::Exact
-            } else {
-                Quality::ApproxModel
-            };
-            d.exploitability_bb = Some(sol.exploitability_bb);
             out.push(d);
         }
     }
     out
 }
+
+#[cfg(test)]
+mod tree_tests;
 
 #[cfg(test)]
 mod tests {
@@ -331,19 +518,19 @@ mod tests {
         let rec = r
             .record
             .unwrap_or_else(|| panic!("{line} : {:?}", r.diagnostics));
-        analyse_hand(&rec, &mut DirectSolver)
+        analyse_hand(&rec, &mut DirectSolver, &NoLibrary)
     }
 
     fn ev(d: &DecisionAnalysis, a: &str) -> f64 {
         d.actions.iter().find(|x| x.action == a).unwrap().ev_bb
     }
 
-    const OUTSIDE: &str = "Situation préflop hors du modèle tapis/passe (jalon 1.2).";
+    const OUTSIDE: &str = "Situation préflop hors de l'arbre.";
 
     #[test]
     fn main_b_is_a_jam() {
         let rec = parse_line(&ctx_b(), "s k9s a").record.unwrap();
-        let d = &analyse_hand(&rec, &mut DirectSolver)[0];
+        let d = &analyse_hand(&rec, &mut DirectSolver, &NoLibrary)[0];
         assert_eq!(
             (d.node, d.quality),
             (Some(NodeKind::SbOpen), Quality::ApproxModel)
@@ -389,22 +576,24 @@ mod tests {
     }
 
     #[test]
-    fn exact_below_seven() {
-        let d = &analyse(&hu([2000, 8000], 0), "s k9s a")[0];
+    fn exact_below_five() {
+        let d = &analyse(&hu([1800, 8000], 0), "s k9s a")[0];
         assert_eq!(d.quality, Quality::Exact);
-        assert!((d.stack_bb.unwrap() - 5.0).abs() < 1e-9);
+        assert!((d.stack_bb.unwrap() - 4.5).abs() < 1e-9);
+        // 5 bb : arbre de la bibliothèque ; sans bibliothèque, repli du jalon 1.1 (spec § 9.2).
+        let d = &analyse(&hu([2000, 8000], 0), "s k9s a")[0];
+        assert_eq!(d.quality, Quality::ApproxModel);
     }
 
     #[test]
     fn no_reference_above_twelve() {
         let d = &analyse(&hu([8000, 8000], 0), "s k9s a")[0];
         assert_eq!(d.quality, Quality::NoReference);
+        assert_eq!(d.node, Some(NodeKind::SbOpen));
         assert!(d.actions.is_empty());
         assert_eq!(
             d.reason.as_deref(),
-            Some(
-                "Tapis effectif de 20 bb : au-delà de 12 bb, le modèle tapis/passe ne s'applique plus (arbres complets au jalon 1.2)."
-            )
+            Some("Profondeur de 20 bb pas encore calculée : voir la page État.")
         );
     }
 
@@ -463,18 +652,22 @@ mod tests {
     #[test]
     fn solver_error_gives_no_reference() {
         let rec = parse_line(&ctx_b(), "s k9s a").record.unwrap();
-        let d = &analyse_hand(&rec, &mut Refusing)[0];
+        let d = &analyse_hand(&rec, &mut Refusing, &NoLibrary)[0];
         assert_eq!(d.quality, Quality::NoReference);
         assert_eq!(d.reason.as_deref(), Some(OUTSIDE));
         assert!(d.actions.is_empty() && d.node.is_none());
     }
 
     #[test]
-    fn bb_after_limp_is_outside() {
+    fn bb_after_limp_without_library() {
         let d = &analyse(&hu([4000, 4000], 1), "g k2s c x")[0];
-        assert_eq!(d.node, None);
+        assert_eq!(d.node, Some(NodeKind::BbVsLimp));
+        assert_eq!(d.played, "check");
         assert_eq!(d.quality, Quality::NoReference);
-        assert_eq!(d.reason.as_deref(), Some(OUTSIDE));
+        assert_eq!(
+            d.reason.as_deref(),
+            Some("Profondeur de 10 bb pas encore calculée : voir la page État.")
+        );
     }
 
     #[test]
@@ -502,7 +695,7 @@ mod tests {
             assert_eq!(d.quality, Quality::NoReference);
             assert_eq!(
                 d.reason.as_deref(),
-                Some("Main à 3 joueurs : analyse prévue en V2.")
+                Some("Main à 3 joueurs où le bouton entre dans le coup : analyse prévue en V2.")
             );
         }
     }
@@ -550,14 +743,14 @@ mod tests {
     }
 
     #[test]
-    fn beyond_reason_never_reads_twelve() {
-        // m4810 à 200/400 : S = 12,025 bb.
+    fn missing_depth_reason_never_reads_twelve() {
+        // m4810 à 200/400 : S = 12,025 bb, au-delà du repli tapis/passe (≤ 12 bb).
         let mut c = ctx_b();
         c.stacks = vec![4810, 8000];
         let d = analyse(&c, "s k9s a");
         assert_eq!(
             d[0].reason.as_deref(),
-            Some(format!("Tapis effectif de 12,03 bb : {REASON_BEYOND}").as_str())
+            Some("Profondeur de 12,03 bb pas encore calculée : voir la page État.")
         );
     }
 

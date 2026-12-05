@@ -208,7 +208,15 @@ mod tests {
     #[test]
     fn no_interpolation_across_structure() {
         let without = vec![open(1.0, &["fold", "call"])];
-        let with = vec![open(2.0, &["fold", "call", "raise:7"])];
+        let with = vec![
+            open(2.0, &["fold", "call", "raise:7"]),
+            node(
+                "raise:2/raise:7",
+                NodeKind::SbVs3bet,
+                &["fold", "call"],
+                3.0,
+            ),
+        ];
         let lib = Library::new(vec![sol(19.0, 0.0, without), sol(20.0, 0.0, with)]);
         let n = lib.node(19.6, "raise:2").unwrap();
         assert!(!n.interpolated);
@@ -217,8 +225,14 @@ mod tests {
         // Égalité de distance : la plus petite.
         let n = lib.node(19.5, "raise:2").unwrap();
         assert_eq!(n.depths, (19.0, None));
-        // Nœud absent d'une des deux : profondeur la plus proche qui le contient n'est pas exigée,
-        // la plus proche seule est lue.
+        // Nœud absent de la profondeur la plus proche : `None`, même s'il existe à l'autre (on ne
+        // mélange jamais deux arbres le long d'une ligne ; l'analyse marche dans l'arbre le plus
+        // proche).
+        assert!(lib.node(19.4, "raise:2/raise:7").is_none());
+        let n = lib.node(19.6, "raise:2/raise:7").unwrap();
+        assert_eq!(n.depths, (20.0, None));
+        assert!(!n.interpolated);
+        // Nœud absent des deux.
         assert!(lib.node(19.6, "raise:9").is_none());
     }
 
