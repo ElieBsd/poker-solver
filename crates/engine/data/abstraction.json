@@ -1,0 +1,9 @@
+{
+  "id": "unbuilt",
+  "flop": 1024,
+  "turn": 256,
+  "river": 256,
+  "bins": 50,
+  "seed": 20261205,
+  "kmeans_iters": 30
+}

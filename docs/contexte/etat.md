@@ -27,8 +27,8 @@ Valeurs de contrôle de la spec § 13 : calculées ou vérifiées pendant la ré
 | # | Tâche | État |
 |---|---|---|
 | 1 | Évaluateur 7 cartes, équités, socle du jalon | Faite, relecture indépendante : approuvée, remarques mineures seulement |
-| 2 | Indexeur d'isomorphisme | Faite, revue en attente |
-| 3 | Abstraction en buckets | À faire |
+| 2 | Indexeur d'isomorphisme | Faite, relecture indépendante : approuvée, remarques mineures seulement |
+| 3 | Abstraction en buckets | Faite, revue en attente |
 | 4 | Noyau CFR et jeux jouets | À faire |
 | 5 | MCCFR, parallélisme, points de contrôle | À faire |
 | 6 | Arbre préflop HU et postflop abstrait | À faire |
@@ -57,7 +57,7 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
 
 Relecture indépendante : approuvée, remarques mineures seulement ; traitées à la tâche 2 (imports redondants des tests de `eval` et `equity`, en-tête de `selftest`, test d'évaluation à 6 cartes `six_card_hands`).
 
-## Tâche 2 (1.2) : faite, revue en attente
+## Tâche 2 (1.2) : faite, relue
 
 Fait : `engine::iso` (`Indexer` : `new`, `size`, `index`, `unindex` ; `flop_indexer`, `turn_indexer`, `river_indexer`), `selftest::indexer_exhaustive(k)`. Principe dans `architecture.md`, choix dans `decisions.md`.
 
@@ -68,7 +68,20 @@ Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
 - Coût d'`index` (`cargo test -p engine --release index_timing -- --ignored --nocapture`, un fil, 2²⁰ mains de 7 cartes au hasard × 20) : 82 à 87 ns par appel sur trois passages (10⁹ appels ≈ 85 s sur un fil).
 - `cargo test --workspace` (debug) : vert, moteur 110 passés, 11 ignorés ; `--release` : vert, moteur 115 passés, 6 ignorés ; clippy `--all-targets -D warnings`, `fmt --check`, `cargo build -p engine --no-default-features` propres.
 
-Reste : revue indépendante.
+Relecture indépendante : approuvée, remarques mineures seulement ; traitées à la tâche 3 (contrat d'entrée d'`Indexer::index` documenté).
+
+## Tâche 3 (1.2) : faite, revue en attente
+
+Fait : `engine::abstraction` (`Bucketer`, `TrivialAbstraction`, `TableAbstraction::load`, `AbstractionConfig::expected`/`expected_id`, `river_ehs`, `river_ehs_board`, `ehs_histogram`, `kmeans_cdf`, `build`, `estimate_build_seconds`), `crates/engine/data/abstraction.json` (`"id": "unbuilt"`, 1 024 / 256 / 256, 50 cases, graine 20261205, 30 itérations). Principe dans `architecture.md`, choix dans `decisions.md`. **La vraie construction n'a pas été lancée** (sur le Mac, tâche 12 : `worker abstraction build`).
+
+Vérifié le 2026-12-05 (session cloud, 4 vCPU x86_64, Intel Xeon 2,10 GHz) :
+- `cargo test -p engine --release abstraction` : 21 passés, 2 ignorés (estimation, construction minuscule). Dont : `royal_flush_ehs_is_one` (A♥K♥ sur Q♥J♥T♥2♣3♦ = 1,0 exactement, spec § 13.2), `board_batch_matches_reference` (5 boards tirés à graine fixée, les 1 081 mains : `river_ehs_board` = `river_ehs` à 1e-6, soit le même niveau entier), `kmeans_separates_synthetic` (3 familles → 3 étiquettes ; mêmes étiquettes et centroïdes au bit près avec 1 et 3 fils), `trivial_is_single_bucket`, `table_round_trip` (écriture puis `load`, id de 16 hex, fichier altéré, taille inattendue et bucket hors bornes refusés, aucun `.tmp` restant), `expected_config` ; plus : boards canoniques (1 755 flop, 16 432 turn, 134 459 river ; orbites sommant à C(52, k)), masses des 1 286 792 indices flop (toutes entre 1 et 24, total 25 989 600), étape river contre la référence, histogrammes turn de deux boards contre une énumération directe sans indexeur river, quantiles sans bucket vide, k-means sans groupe vide, configuration changée → tables effacées.
+- `cargo test -p engine --release build_smoke_tiny_config -- --ignored --nocapture` (vraie construction, 4 buckets par street, 2 itérations, 4 fils) : **72,9 s**, pic de mémoire résidente **1 014 Mo** (`VmHWM`), toutes les étapes ; `load` relit les tables ; A♥K♥ sur Q♥J♥T♥2♣3♦ dans le dernier bucket river ; second appel : seul le manifeste est refait, même id.
+- Estimation (`cargo test -p engine --release abstraction_estimate -- --ignored --nocapture`, configuration attendue), deux passages : **4 fils : 477 à 497 s (8 min)** — EHS river 6 s, buckets river 0,2 s, histogrammes turn 23 s, k-means turn 278 à 292 s, histogrammes flop 46 s, k-means flop 130 à 136 s, empreintes 0,1 s ; **2 fils : 905 à 993 s (15 à 17 min)**. Le k-means est compté pour 31 passes complètes (30 itérations + k-means++) : estimation haute si Lloyd converge avant. Sous les 30 minutes de la spec § 6.2 dans les deux cas ; à refaire sur le Mac (`worker abstraction build` l'affiche avant de lancer).
+- Mémoire de la vraie construction (calculée) : pic pendant le k-means turn, environ 1,05 Go (EHS river 246 Mo, comptes cumulés turn 698 Mo, poids, distances et étiquettes 98 Mo, sommes partielles 7 Mo), dans le budget de 2 500 Mo.
+- `cargo test --workspace` (debug) : vert, moteur 126 passés, 18 ignorés ; `--release` : vert, moteur 136 passés, 8 ignorés ; clippy `--all-targets -D warnings` (avec et sans `server/ts`), `fmt --check`, `cargo build -p engine --no-default-features` (sans `sha2` ni `serde_json`) propres.
+
+Reste : revue indépendante ; construction réelle et `id` à inscrire dans `data/abstraction.json` (Mac, tâches 12 et 17).
 
 ## Jalon 1.1 « Tapis courts » (clos)
 

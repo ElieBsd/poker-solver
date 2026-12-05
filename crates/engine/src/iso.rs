@@ -203,6 +203,10 @@ impl Indexer {
     }
 
     /// Indice de la classe de (main, board) ; l'ordre des cartes est indifférent.
+    ///
+    /// Contrat d'entrée : `board.len()` égale le `board_len` de l'indexeur et les `2 + board_len`
+    /// cartes sont distinctes. Ce n'est vérifié qu'en debug (`debug_assert`) : en release, une
+    /// entrée hors contrat donne un indice faux ou une panique (configuration absente de la table).
     pub fn index(&self, hole: [Card; 2], board: &[Card]) -> u32 {
         debug_assert_eq!(board.len(), self.board_len);
         let mut hm = [0u16; 4];

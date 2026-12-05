@@ -1,7 +1,9 @@
 //! Moteur de poker : cartes, classes de mains, équités préflop, solveur tapis/passe, évaluateur
-//! 7 cartes et indexeur d'isomorphisme (feature `solver`), moteur de règles d'une main et notation
-//! de saisie (sans feature).
+//! 7 cartes, indexeur d'isomorphisme et abstraction en buckets (feature `solver`), moteur de
+//! règles d'une main et notation de saisie (sans feature).
 
+#[cfg(feature = "solver")]
+pub mod abstraction;
 #[cfg(feature = "solver")]
 pub mod analysis;
 pub mod cards;
