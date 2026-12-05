@@ -1,6 +1,6 @@
 # Architecture
 
-État au 2026-12-03 (tâche 13) : crates `engine`, `xtask`, `server` et `engine-wasm`.
+État au 2026-12-05 (tâche 14) : crates `engine`, `xtask`, `server` et `engine-wasm`, plus `deploy/`.
 
 ## `engine::cards`
 `Card(u8)`, `id = 4 × rang + couleur` (rang 0 = « 2 » … 12 = « A » ; couleur s, h, d, c = 0..3). Sérialisé en chaîne (« As »).
@@ -57,3 +57,8 @@ Types TypeScript : `#[cfg_attr(feature = "ts", derive(TS), ts(export))]` sur les
 ### Écran de résultat (tâche 13)
 `/s/[id]/h/[hid]` : `+page.ts` charge en parallèle la main (`getHand`) et la session (pour N), puis la solution complète (`getPushFold(stack_bb, sb_post_bb)` d'une décision analysée : `node` et `actions` non vide ; en cas d'échec, pas de grille) ; rien n'est recalculé côté navigateur : EV, fréquences de la main du héros, coup recommandé et EV perdue viennent de `DecisionAnalysis` (serveur), la grille et la part de range de `PushFoldSolution` (même cache serveur, clé arrondie à 0,01 bb). `result.ts` : fonctions pures (textes, `gridCells`, `rangeShare` pondérée par les combos 6/4/12 sur 1 326). Côté affiché : SB → `jam`/`ev_jam`/`ev_fold_sb`, BB → `call`/`ev_call`/`ev_fold_bb` ; le héros est la SB en `SbOpen`, la BB en `BbVsJam`. Les touches passent par `svelte:window` ; le composant est réutilisé d'une main à l'autre (`↑`/`↓`), d'où la remise à zéro de la décision et du côté sur `hand.id`.
 Parcours de bout en bout : `web/e2e/` (Playwright), contre le binaire release qui sert `web/build` ; vitest n'inclut que `src/**/*.test.ts`.
+
+### Déploiement (tâche 14)
+`deploy/Dockerfile` (contexte = racine du dépôt, `.dockerignore` à la racine) : `wasm` (Rust 1.100 + `wasm-pack` épinglé, lance `scripts/build-wasm.sh`) → `web` (Node 24, `npm ci`, module copié depuis `wasm`, `npm run build`) → `server` (`cargo build -p server --release`, `GIT_HASH` en variable pour `build.rs`) → image finale `debian:bookworm-slim` (binaire `/app/server`, front `/app/web`, utilisateur 10001, `/data` volume). L'image porte ses variables par défaut (`WEB_DIR`, `DATABASE_URL=sqlite:///data/app.db`, `BIND=0.0.0.0:8080`) ; `AUTH_MODE` et `ALLOWED_LOGINS` viennent de `compose.yml`.
+`deploy/compose.yml` (projet `poker-solver`) : `app` (256 Mo, 1 CPU, `127.0.0.1:8080`) et `litestream` (128 Mo, 0,25 CPU) partagent le volume `poker-data` monté en `/data` : Litestream réplique `/data/app.db` (mode WAL, une seule connexion côté serveur) vers le S3 de `.env`. `tailscale serve` (sur l'hôte, hors compose) publie `127.0.0.1:8080` en HTTPS dans le tailnet : l'application ne parle jamais à Internet. `restore-test.sh` relance l'image litestream (qui contient `sqlite3`) avec le même `litestream.yml` pour restaurer, contrôler et compter ; `check-exposure.sh` ne lit que l'état de l'hôte. `image.yml` construit la même image en CI.
+

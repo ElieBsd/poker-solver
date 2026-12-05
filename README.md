@@ -63,6 +63,15 @@ Tests de bout en bout (dans `web/`, Chromium installé une fois par `npx playwri
 npm run build && npm run e2e
 ```
 
+Image Docker (serveur et interface, à la racine du dépôt) :
+
+```bash
+docker buildx build --load -f deploy/Dockerfile --build-arg GIT_HASH=$(git rev-parse --short HEAD) -t poker-solver:dev .
+docker run --rm -p 127.0.0.1:8080:8080 -e AUTH_MODE=dev -e DATABASE_URL=sqlite:///tmp/app.db poker-solver:dev
+```
+
+Mise en ligne sur un VPS derrière Tailscale, avec sauvegarde continue : voir [`docs/deploiement.md`](docs/deploiement.md).
+
 <br>
 
 <div align="center">

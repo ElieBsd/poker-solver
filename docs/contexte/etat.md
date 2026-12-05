@@ -1,6 +1,6 @@
 # État du projet
 
-Dernière mise à jour : 2026-12-03 (arrêt après la tâche 13, tâche 14 à faire). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
+Dernière mise à jour : 2026-12-05 (tâche 14 faite en local ; reste la partie de l'utilisateur). Jalon en cours : 1.1 « Tapis courts » (14 tâches du plan).
 
 | # | Tâche | État |
 |---|---|---|
@@ -17,7 +17,7 @@ Dernière mise à jour : 2026-12-03 (arrêt après la tâche 13, tâche 14 à fa
 | 11 | Front : socle et sessions | Faite, relecture indépendante : approuvée, remarques mineures seulement |
 | 12 | Front : écran de saisie | Faite, relecture indépendante : une correction nécessaire (avertissements masqués jamais vus), faite au tour 1, seconde relecture propre |
 | 13 | Front : écran de résultat et parcours de bout en bout | Faite, relecture indépendante à venir |
-| 14 | Déploiement, sauvegardes et recette | à faire |
+| 14 | Déploiement, sauvegardes et recette | Faite en local (image, compose, scripts, runbook, CI de l'image) ; déploiement sur le VPS, sauvegarde réelle, mémoire VPS et recette chronométrée : à faire par l'utilisateur ; relecture indépendante à venir |
 
 Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-1-1-tapis-courts.md`.
 
@@ -25,18 +25,18 @@ Le libellé exact des tâches est dans `docs/superpowers/plans/2026-11-30-jalon-
 
 ## Reprendre ici
 
-Arrêt volontaire le 2026-12-03 après la tâche 13, à la demande de l'utilisateur (un entraînement de réseau de neurones occupait le poste). Prochaine étape : la tâche 14 (déploiement, sauvegardes, recette), puis la revue finale de toute la branche (tâches 6 à 14), qui n'a pas encore été faite. Consignes à porter dans les tâches suivantes, issues des relectures et arbitrages du contrôleur :
+Tâches 1 à 14 faites côté code. Suite, dans l'ordre :
 
-- **Tâche 14, brouillons.** Une première tentative a été interrompue avant tout test : ses brouillons non relus (`.dockerignore`, `deploy/`, `.github/workflows/image.yml`, `docs/mesures-saisie.md`) sont rangés hors du dépôt, dans `.superpowers/sdd/2026-11-30-jalon-1-1-tapis-courts/task-14-partial/` (ignoré par git). Les reprendre ou repartir de zéro ; rien n'en a été vérifié. Les images `rust:1.100-bookworm`, `node:24-bookworm-slim` et `litestream/litestream:0.5.18` sont déjà téléchargées dans colima.
-- **Tâche 14, ressources.** Lancer les builds Docker quand le poste est libre (MacBook Apple M2, 8 Go de RAM ; VM colima à 4 CPU / 6 Gio). Le build `linux/amd64` sous Rosetta est le plus lourd : s'il faut l'éviter, le confier au workflow `image.yml` au premier push et ne valider en local que le build natif arm64 (option `CARGO_BUILD_JOBS` pour limiter la charge).
-- **Revue finale, remarques mineures différées** (relectures des tâches 6 à 13, à trier) : tests manquants dans `analysis.rs` (BB face à une relance non-tapis `g k2s 1200 c`, deuxième décision de la SB `s k9s c 1600 c`, relance non-tapis de la SB `s k9s 1200`) et condition `is_sb_first` dupliquée ; `fmt_bb_fr` affiche « Tapis effectif de 12 bb : au-delà de 12 bb » pour 12 < S < 12,05 ; `build.rs` : `rerun-if-changed` inopérant en worktree ou avec des refs compactées ; pas de test d'`open_db` sur fichier (WAL) ; login Tailscale comparé en respectant la casse ; contexte de session lu hors de la transaction à l'enregistrement d'une main (PATCH ou double POST concurrents) et pas d'index UNIQUE sur `hands(session_id, seq)` ; réponse 422 sans `expect` pour une ligne tronquée ; tests manquants : `PUT {draft: true}` sur la dernière main, `delete_cascades` ne prouve rien sur la table `decisions` ; modifier la dernière main repart de l'état courant (un `n…` retiré ne restaure pas le niveau) ; `cargo install wasm-pack` lent en CI ; formulaire de session : `getByLabel` exact, message générique si la navigation échoue après création ; cases de la grille non atteignables au clavier ; actions `checkout@v4` et `setup-node@v4` signalées obsolètes par GitHub (Node 20), à passer en v5.
-- **Tâche 14, Docker sur ce poste.** Les sous-commandes `docker buildx` et `docker compose` ne sont pas reliées au CLI : utiliser les binaires `/opt/homebrew/bin/docker-buildx` et `/opt/homebrew/bin/docker-compose` (ou, si l'utilisateur le souhaite, ajouter `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]` à `~/.docker/config.json`). Démarrer colima (`colima start --vm-type vz --vz-rosetta`) seulement pour cette tâche et l'arrêter (`colima stop`) dès qu'on s'arrête.
+1. **L'utilisateur déroule `docs/deploiement.md`** (voir « Reste à faire par l'utilisateur » dans la tâche 14 ci-dessous) : critères 5, 6 et 7 de la spec § 12, puis la recette chronométrée (critère 8, `docs/mesures-saisie.md`).
+2. **Revue finale de toute la branche** (tâches 6 à 14) par le contrôleur, remarques différées ci-dessous.
+3. **Jalon 1.2** dans une nouvelle session.
+
+Consignes issues des relectures et arbitrages du contrôleur :
+
+- **Revue finale, remarques mineures différées** (relectures des tâches 6 à 13, à trier) : tests manquants dans `analysis.rs` (BB face à une relance non-tapis `g k2s 1200 c`, deuxième décision de la SB `s k9s c 1600 c`, relance non-tapis de la SB `s k9s 1200`) et condition `is_sb_first` dupliquée ; `fmt_bb_fr` affiche « Tapis effectif de 12 bb : au-delà de 12 bb » pour 12 < S < 12,05 ; `build.rs` : `rerun-if-changed` inopérant en worktree ou avec des refs compactées ; pas de test d'`open_db` sur fichier (WAL) ; login Tailscale comparé en respectant la casse ; contexte de session lu hors de la transaction à l'enregistrement d'une main (PATCH ou double POST concurrents) et pas d'index UNIQUE sur `hands(session_id, seq)` ; réponse 422 sans `expect` pour une ligne tronquée ; tests manquants : `PUT {draft: true}` sur la dernière main, `delete_cascades` ne prouve rien sur la table `decisions` ; modifier la dernière main repart de l'état courant (un `n…` retiré ne restaure pas le niveau) ; `cargo install wasm-pack` lent en CI ; formulaire de session : `getByLabel` exact, message générique si la navigation échoue après création ; cases de la grille non atteignables au clavier ; actions `checkout@v4` et `setup-node@v4` de `ci.yml` signalées obsolètes par GitHub (Node 20), à passer à la version courante (`image.yml` utilise déjà `checkout@v7`).
 
 - **Grille (écran de résultat).** Le solveur peut atteindre le plafond de 50 000 itérations au-delà d'environ 130 bb sans le signaler. Seuls les champs `iterations` et `exploitability_bb` de `GET /api/pushfold` le révèlent (sans effet au jalon 1.1 : la grille ne s'affiche que jusqu'à 12 bb).
-- **Tâche 14.** Le module WebAssembly (`web/src/lib/engine-pkg/`, non versionné) doit être construit par `scripts/build-wasm.sh` avant `vite build` : à brancher dans le Dockerfile. `npm test` en a aussi besoin (les tests chargent le vrai module).
 - **Limite connue (écran de saisie, mode modification).** La ligne rappelée par `↑` est analysée côté front avec un contexte reconstruit depuis l'enregistrement de la main ; si l'utilisateur retire un entête (`m`, `v`, `n`, position), la relecture peut différer de ce que le serveur calculera avec `ctx_json`, et le front peut bloquer une ligne que le serveur accepterait. Correction propre : exposer `ctx` dans `HandView` (Rust, `gen-types.sh`), puis l'utiliser dans `+page.svelte` (voir decisions.md).
-- **Tâche 14.** Passer `GIT_HASH` en argument de build Docker (`build.rs` n'a pas `.git` dans l'image), sinon la version affiche `+unknown`.
-- **Tâche 14.** L'image est construite pour `linux/amd64` sur ce poste arm64, donc en émulation. Docker est fourni ici par colima (`colima start --vm-type vz --vz-rosetta`), avec les CLI `docker`, `docker-compose` et `docker-buildx` installées par Homebrew.
 
 ## Questions ouvertes (pour l'utilisateur)
 
@@ -181,3 +181,21 @@ Crate `crates/engine-wasm` (`parse_line(ctx_json, line) -> String`, `engine_vers
 - Relecture indépendante, tour 1 (corrigé) : la solution était demandée pour une décision qui a un `node` mais pas d'actions (`SbOpen` au-delà de 12 bb : résolution inutile jusqu'à 500 bb, et 422 au-delà qui rendait la page d'erreur au lieu de la relecture). Désormais seulement si `node` et `actions` non vide ; un échec de `getPushFold` laisse la solution nulle (page lisible, sans grille).
 - Reste : rien pour la tâche.
 
+## Tâche 14 : faite en local, déploiement à faire par l'utilisateur
+
+`deploy/` (`Dockerfile` à quatre étapes `wasm`, `web`, `server`, exécution ; `compose.yml` ; `litestream.yml` ; `.env.example` ; `check-exposure.sh` ; `restore-test.sh`), `.dockerignore`, `.github/workflows/image.yml`, `docs/deploiement.md`, `docs/mesures-saisie.md` (tableau vide). Aucun accès au VPS, aucun push, aucune connexion à un registre : tout ce qui suit a été vérifié en local le 2026-12-05 (MacBook Apple M2, colima arm64 4 CPU / 6 Gio, Docker 29.5, build natif arm64 seulement).
+- Rouge d'abord : `docker run … poker-solver:dev` avant l'existence du Dockerfile : `Unable to find image 'poker-solver:dev' locally … pull access denied`.
+- Vert : build `docker-buildx build --load -f deploy/Dockerfile --build-arg CARGO_BUILD_JOBS=3 --build-arg GIT_HASH=33f912d -t poker-solver:dev .` réussi (image 161 Mo ; module wasm de 165,50 ko, identique au développement), puis la commande du brief : `{"engine_version":"0.1.0+33f912d","status":"ok"}` et `200` sur `/` (donc `GIT_HASH` bien transmis).
+- `docker-compose -f deploy/compose.yml config` valide avec un `.env` factice tiré de `.env.example` (non commité, supprimé) ; échoue avec un message clair sans `.env`. `shellcheck` absent : `bash -n` sur les deux scripts.
+- Restauration, bout en bout local : compose (projet de test, surcharge de `litestream.yml` par une réplique de type fichier, le script lui-même inchangé), 50 mains saisies par la boucle `curl` de `docs/deploiement.md` (en `AUTH_MODE=tailscale`, avec l'en-tête), puis `deploy/restore-test.sh` : `integrity_check: ok`, `hands: 50 = 50`, `OK`. Chemin d'échec : litestream arrêté, une main de plus, le script affiche `hands: 50 = 51`, `ÉCHEC` et sort en erreur. Non testé : le type S3 réel (config lue et variables développées vérifiées : litestream tente bien `http://…/<bucket>?…` avec l'endpoint donné).
+- `check-exposure.sh` : essayé sur le Mac avec des faux `ss`, `docker`, `tailscale` (cas sain : `OK` code 0 ; port 8080 sur `0.0.0.0`, publication `0.0.0.0`/`:::`, Funnel actif : chacun `ÉCHEC` code 1). Le vrai `ss -ltnH` et le vrai `tailscale funnel status` n'ont pas été vus (macOS, pas de Tailscale) : à confirmer sur le VPS.
+- Mémoire, **mesure locale, pas celle du VPS** : sous `mem_limit: 256m`, après 50 mains `s k9s a` : `docker stats` 1,8 à 2,3 MiB pour `app` (pic du processus 7,5 Mo, `VmHWM`), 10 MiB pour `litestream`.
+- L'image `linux/amd64` n'a pas été construite en local (Rosetta trop lent) : elle n'est vérifiée que par le workflow `image.yml`, qui n'a pas encore tourné.
+
+**Reste à faire par l'utilisateur** (détails copiables dans `docs/deploiement.md`) :
+1. Pousser `main` (la CI et `image.yml` construisent et publient l'image `ghcr.io/eliebsd/poker-solver:<sha>`) et vérifier que `image.yml` est vert ; rendre le paquet public ou créer un jeton `read:packages` pour le VPS.
+2. Étape 1 du runbook (test du port 443 / repli 8443), puis les actions de la console : HTTPS Tailscale, nom de machine neutre, compartiment S3 et clés.
+3. Copier `deploy/`, créer `.env`, `docker compose up -d`, `check-exposure.sh` (critère 5), essais hors tailnet et scan 4G.
+4. Créer une session et 3 mains, `restore-test.sh` : `integrity_check: ok`, `hands: 3 = 3` (critère 6).
+5. Boucle des 50 mains puis `docker stats` ; noter la valeur dans le tableau « Mesures » de `docs/deploiement.md` (critère 7, `app` sous 256 MiB).
+6. Saisir 20 mains réelles et remplir `docs/mesures-saisie.md` (critère 8 ; un échec ne bloque pas le jalon).

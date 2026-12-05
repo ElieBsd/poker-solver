@@ -1,0 +1,146 @@
+# Déploiement (VPS, Tailscale Serve, Litestream)
+
+Procédure de la spec § 11. Les étapes 1 à 6 se font sur le VPS ou depuis le poste de développement ; les commandes sont à copier telles quelles (remplacer ce qui est entre `<…>`). Rien d'ici n'a été exécuté sur le VPS à la date d'écriture (2026-12-05) : l'image et les scripts ont été vérifiés en local (voir `docs/contexte/etat.md`).
+
+Le dépôt GitHub est `ElieBsd/poker-solver` ; l'image est publiée par `.github/workflows/image.yml` à chaque push sur `main`, en `ghcr.io/eliebsd/poker-solver:<sha>` (hash court du commit, `linux/amd64`) et `:latest`.
+
+## 0. Construire l'image en local (facultatif)
+
+Depuis la racine du dépôt. L'argument `GIT_HASH` donne la version affichée par `/api/health` (le dossier `.git` n'est pas dans l'image ; sans l'argument, elle vaut `+unknown`).
+
+```bash
+docker buildx build --load -f deploy/Dockerfile \
+  --build-arg GIT_HASH=$(git rev-parse --short HEAD) -t poker-solver:dev .
+```
+
+(Sur le poste de développement, `docker buildx` n'est pas relié au CLI : utiliser `/opt/homebrew/bin/docker-buildx build …`.) Ajouter `--build-arg CARGO_BUILD_JOBS=3` pour limiter la charge ; compter 5 à 10 minutes à froid. Essai rapide :
+
+```bash
+docker run --rm -d --name ps-test -e AUTH_MODE=dev -e DATABASE_URL=sqlite:///tmp/t.db \
+  -p 127.0.0.1:18080:8080 --memory 256m poker-solver:dev
+sleep 3; curl -s 127.0.0.1:18080/api/health; curl -s -o /dev/null -w '%{http_code}\n' 127.0.0.1:18080/
+docker rm -f ps-test
+```
+
+Attendu : `{"engine_version":"0.1.0+<hash>","status":"ok"}` puis `200`.
+
+## 1. Tester le port 443, avant tout le reste
+
+Sur le VPS (le site personnel y tourne peut-être déjà) :
+
+```bash
+sudo ss -ltnp | grep ':443 '            # qui écoute déjà sur le port 443 ?
+tailscale serve --bg --https=443 http://127.0.0.1:8080
+```
+
+Vérifier ensuite que le site personnel répond toujours sur son adresse publique. S'il ne répond plus :
+
+```bash
+tailscale serve --https=443 off
+tailscale serve --bg --https=8443 http://127.0.0.1:8080
+```
+
+et noter ici le port retenu (443 ou 8443) : l'adresse devient `https://<machine>.<tailnet>.ts.net:8443`. (Tant que l'application ne tourne pas, la commande `serve` enregistre quand même la règle ; l'ordre n'a pas d'importance pour ce test.) `tailscale serve status` montre la configuration en cours.
+
+Port retenu : _à noter_.
+
+## 2. Actions de l'utilisateur (une fois)
+
+1. Console d'administration Tailscale, onglet DNS : activer **HTTPS Certificates**.
+2. Renommer la machine avec un nom neutre (le nom figure dans les journaux publics de certificats) : console Tailscale, menu de la machine, « Edit machine name ».
+3. Créer le compartiment de stockage objet compatible S3 et une clé d'accès limitée à ce compartiment (lecture et écriture). Noter le point d'accès (endpoint), le nom du compartiment, l'identifiant et le secret de la clé.
+4. Le paquet GHCR est privé par défaut. Soit le rendre public (GitHub, Packages, `poker-solver`, Package settings, Change visibility : il ne contient aucun secret), soit créer un jeton classique avec la seule portée `read:packages` et, sur le VPS, `echo <jeton> | docker login ghcr.io -u <compte-github> --password-stdin`.
+
+## 3. Installer sur le VPS
+
+Depuis le poste de développement, copier le dossier `deploy/` :
+
+```bash
+scp -r deploy <utilisateur>@<machine>:poker-solver-deploy
+```
+
+Sur le VPS :
+
+```bash
+cd ~/poker-solver-deploy
+cp .env.example .env
+chmod 600 .env
+nano .env        # IMAGE (hash court du dernier commit sur main, voir l'onglet Actions de GitHub),
+                 # ALLOWED_LOGINS (votre adresse de connexion Tailscale), REPLICA_*, LITESTREAM_*
+docker compose pull
+docker compose up -d
+docker compose ps
+curl -s http://127.0.0.1:8080/api/health
+```
+
+`ALLOWED_LOGINS` vide autorise tout compte du tailnet. Ne jamais commiter `.env`.
+
+## 4. Contrôles d'exposition
+
+À refaire après chaque changement de configuration.
+
+```bash
+./check-exposure.sh        # attendu : OK, code de sortie 0 (echo $?)
+```
+
+Puis à la main :
+
+1. Depuis un appareil du tailnet : ouvrir `https://<machine>.<tailnet>.ts.net` (ajouter `:8443` si ce port a été retenu). Depuis le poste de développement : `curl -s https://<machine>.<tailnet>.ts.net/api/health` répond `status ok` (c'est le critère 5 de la spec).
+2. Couper Tailscale sur cet appareil et recharger : la page ne doit **pas** s'ouvrir.
+3. Depuis un téléphone en 4G (Wi-Fi coupé, Tailscale coupé), ouvrir `http://<ip-publique-du-VPS>:8080` et `https://<ip-publique-du-VPS>` : aucune réponse de l'application. Pour un scan complet depuis un autre réseau : `nmap -p 1-10000 <ip-publique>` ne doit pas montrer le port 8080.
+
+## 5. Sauvegarde
+
+Attendre une minute après la première écriture (Litestream réplique en continu), puis créer une session et 3 mains dans l'application, attendre quelques secondes et lancer :
+
+```bash
+./restore-test.sh
+```
+
+Attendu : `integrity_check: ok`, puis `hands: 3 = 3` et `OK` (code de sortie 0). Un écart donne `ÉCHEC` et un code non nul (si une main vient d'être saisie, réessayer après quelques secondes). Le script restaure la réplique dans un dossier temporaire, effacé ensuite ; il n'écrit rien en production. Export JSON à la demande : `curl -s -H 'Tailscale-User-Login: <login>' http://127.0.0.1:8080/api/export > export.json`.
+
+## 6. Mesure de la mémoire (50 mains)
+
+Sur le VPS, avec l'en-tête d'identité (le serveur n'est joignable qu'en local, `127.0.0.1:8080`). Le script crée une session, remet les tapis à 3 600 / 8 000 avant chaque main (sinon la session évolue et finit par ne plus pouvoir continuer), puis saisit 50 fois la main B :
+
+```bash
+H='Tailscale-User-Login: <login>'
+J='Content-Type: application/json'
+B=http://127.0.0.1:8080
+sid=$(curl -fsS -H "$H" -H "$J" -X POST $B/api/sessions \
+  -d '{"name":"Mesure mémoire","players":["Héros","Léa"],"hero_index":0,"start_stack":3600,"levels":[{"sb":200,"bb":400}]}' \
+  | sed -E 's/.*"id":([0-9]+).*/\1/')
+for i in $(seq 1 50); do
+  curl -fsS -o /dev/null -H "$H" -H "$J" -X PATCH $B/api/sessions/$sid -d '{"stacks":[3600,8000]}'
+  curl -fsS -o /dev/null -H "$H" -H "$J" -X POST $B/api/sessions/$sid/hands -d '{"line":"s k9s a","draft":false}'
+done
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+```
+
+Attendu : `app` sous 256 MiB. Reporter la valeur dans la section « Mesures » ci-dessous. Supprimer ensuite la session de mesure depuis l'application (ou la laisser, c'est une session comme une autre ; elle apparaît dans l'export). Pour contrôler aussi le pic : `docker exec poker-solver-app-1 grep VmHWM /proc/1/status`.
+
+## 7. Mise à jour et retour arrière
+
+```bash
+cd ~/poker-solver-deploy
+nano .env                  # IMAGE=ghcr.io/eliebsd/poker-solver:<nouveau-hash>
+docker compose pull && docker compose up -d
+curl -s http://127.0.0.1:8080/api/health        # engine_version doit afficher le nouveau hash
+```
+
+Retour arrière : remettre dans `.env` l'étiquette de l'image précédente (garder la liste des hash déployés ci-dessous) et relancer les deux commandes. Les migrations de la base ne reviennent pas en arrière : ne revenir qu'à une image dont le schéma est compatible.
+
+Hash déployés : _à noter à chaque mise à jour_.
+
+## Mesures
+
+| Date | Machine | Conditions | `app` (MemUsage) |
+|---|---|---|---|
+| 2026-12-05 | MacBook Apple M2, colima arm64 (mesure **locale**, pas celle du VPS) | image `poker-solver:dev`, compose avec `mem_limit: 256m`, 50 mains `s k9s a` (même solution en cache), `docker stats` juste après | 1,8 à 2,3 MiB ; pic du processus (`VmHWM`) 7,5 Mo |
+| _à faire_ | VPS | 50 mains, étape 6 | _à noter_ |
+
+## Pièges connus
+
+- `docker compose` lit `.env` dans le dossier de `compose.yml` : lancer toutes les commandes depuis ce dossier.
+- Le volume `poker-data` est partagé par `app` et `litestream` (la base est en mode WAL) : ne jamais ouvrir `/data/app.db` en écriture depuis un troisième processus.
+- `docker compose down -v` supprime le volume, donc la base : à ne faire qu'après vérification de la réplique (`restore-test.sh`).
